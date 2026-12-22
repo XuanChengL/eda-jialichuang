@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "eprj3-signoff"
+version = "0.0.1"
+description = "嘉立创EDA专业版 .eprj3 工程的超越 DRC 签核与手焊交付工具"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "鲁轩城" }]
+dependencies = []
+
+[project.scripts]
+eprj3-signoff = "eprj3_signoff.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

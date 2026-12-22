@@ -1,0 +1,6 @@
+{"type":"DOCHEAD","ticket":1}||{"docType":"SCH_PAGE","editVersion":"test"}|
+{"type":"META","ticket":2,"id":"META"}||{"title":"P1"}|
+{"type":"COMPONENT","ticket":3,"id":"e1"}||{"locked":false}|
+{"type":"ATTR","ticket":4,"id":"a1"}||{"key":"Designator","value":"R1","parentId":"e1"}|
+{"type":"ATTR","ticket":5,"id":"a2"}|||
+{"type":"WIRE","ticket":6,"id":"w1"}||{"groupId":""}|
