@@ -1,0 +1,28 @@
+{"type":"DOCHEAD","ticket":1}||{"docType":"SYMBOL","uuid":"aaaaaaaaaaaaaaaa","client":"test"}|
+{"type":"META","ticket":2,"id":"META"}||{"title":"Demo","source":"","description":"","tags":[],"docType":2}|
+{"type":"CANVAS","ticket":3,"id":"CANVAS"}||{"originX":0,"originY":0}|
+{"type":"PART","ticket":4,"id":"Demo.1"}||{"title":"Demo.1"}|
+{"type":"PART","ticket":5,"id":"Demo.2"}||{"title":"Demo.2"}|
+{"type":"PART","ticket":6,"id":"Demo.3"}||{"title":"Demo.3"}|
+{"type":"PART","ticket":7,"id":"Demo.4"}||{"title":"Demo.4"}|
+{"type":"PART","ticket":8,"id":"Demo.5"}||{"title":"Demo.5"}|
+{"type":"DOCHEAD","ticket":9}||{"docType":"FOOTPRINT","uuid":"bbbbbbbbbbbbbbbb","client":"test"}|
+{"type":"META","ticket":10,"id":"META"}||{"title":"TEST-2","source":"","description":"","tags":[]}|
+{"type":"CANVAS","ticket":11,"id":"CANVAS"}||{"originX":0,"originY":0,"unit":"mil","gridXSize":10,"gridYSize":10,"snapXSize":1,"snapYSize":1,"gridType":"LINE","multiGridType":"LINE","highlightValue":10,"layerBrightness":1}|
+{"type":"PAD","ticket":12,"id":"p1"}||{"groupId":"","layerId":1,"locked":false,"zIndex":1,"netName":"","num":"1","centerX":0,"centerY":0,"padAngle":0,"hole":null,"defaultPad":["ELLIPSE",20,20],"specialPad":[],"padOffsetX":0,"padOffsetY":0,"relativeAngle":0,"plated":false,"padType":"NORMAL","topSolderExpansion":null,"bottomSolderExpansion":null,"topPasteExpansion":null,"bottomPasteExpansion":null,"connectMode":null,"spokeSpace":null,"spokeWidth":null,"spokeAngle":null,"padLen":0}|
+{"type":"DOCHEAD","ticket":13}||{"docType":"DEVICE","uuid":"cccccccccccccccc","client":"test"}|
+{"type":"META","ticket":14,"id":"META"}||{"title":"Demo","source":"","tags":[],"images":[],"attributes":{"Footprint":"bbbbbbbbbbbbbbbb","Symbol":"aaaaaaaaaaaaaaaa","Supplier Part":"C123456789","Add into BOM":"yes","Convert to PCB":"yes","Manufacturer Part":"DEMO5"}}|
+{"type":"DOCHEAD","ticket":15}||{"docType":"PCB","uuid":"3333333333333333","client":"test"}|
+{"type":"META","ticket":16,"id":"META"}||{"title":"Board","source":"","board":"eeeeeeeeeeeeeeee","parent":"ffffffffffffffff","zIndex":null}|
+{"type":"CANVAS","ticket":17,"id":"CANVAS"}||{"originX":0,"originY":0,"unit":"mil","gridXSize":10,"gridYSize":10,"snapXSize":1,"snapYSize":1,"gridType":"LINE","multiGridType":"LINE","highlightValue":10,"layerBrightness":1}|
+{"type":"NET","ticket":18,"id":"[\"NET\",\"SIG\"]"}||{"netType":null,"specialColor":null,"retLine":true,"differentialName":null,"isPositiveNet":false,"equalLengthGroupName":null}|
+{"type":"COMPONENT","ticket":19,"id":"0000000000000001"}||{"x":10,"y":20,"zIndex":1,"locked":false,"groupId":"","layerId":1,"angle":90,"attrs":{"Unique ID":"demo-U7","DeviceName":"{\"name\":\"Demo\",\"uuid\":\"cccccccccccccccc\",\"source\":\"\"}"},"footprintPrimitives":[]}|
+{"type":"ATTR","ticket":20,"id":"0000000000000001000000"}||{"x":10,"y":20,"zIndex":1,"locked":false,"parentId":"0000000000000001","key":"Designator","value":"U7","keyVisible":false,"valueVisible":false,"fontFamily":null,"fontSize":10,"italic":false,"layerId":3,"angle":0,"strokeWidth":1,"bold":false,"origin":"LEFT_BOTTOM","reverse":false,"expansion":0,"mirror":false}|
+{"type":"ATTR","ticket":21,"id":"0000000000000001000001"}||{"x":10,"y":20,"zIndex":1,"locked":false,"parentId":"0000000000000001","key":"Device","value":"cccccccccccccccc","keyVisible":false,"valueVisible":false,"fontFamily":null,"fontSize":10,"italic":false,"layerId":3,"angle":0,"strokeWidth":1,"bold":false,"origin":"LEFT_BOTTOM","reverse":false,"expansion":0,"mirror":false}|
+{"type":"ATTR","ticket":22,"id":"0000000000000001000002"}||{"x":10,"y":20,"zIndex":1,"locked":false,"parentId":"0000000000000001","key":"Footprint","value":"bbbbbbbbbbbbbbbb","keyVisible":false,"valueVisible":false,"fontFamily":null,"fontSize":10,"italic":false,"layerId":3,"angle":0,"strokeWidth":1,"bold":false,"origin":"LEFT_BOTTOM","reverse":false,"expansion":0,"mirror":false}|
+{"type":"PAD_NET","ticket":23,"id":"[\"PAD_NET\",\"0000000000000001\",\"1\",\"p1\"]"}||{"padNet":"SIG","padLen":0}|
+{"type":"COMPONENT","ticket":24,"id":"0000000000000002"}||{"x":20,"y":20,"zIndex":2,"locked":false,"groupId":"","layerId":2,"angle":90,"attrs":{"Unique ID":"demo-U8","Add into BOM":"no","DeviceName":"{\"name\":\"Demo\",\"uuid\":\"cccccccccccccccc\",\"source\":\"\"}"},"footprintPrimitives":[]}|
+{"type":"ATTR","ticket":25,"id":"0000000000000002000000"}||{"x":20,"y":20,"zIndex":2,"locked":false,"parentId":"0000000000000002","key":"Designator","value":"U8","keyVisible":false,"valueVisible":false,"fontFamily":null,"fontSize":10,"italic":false,"layerId":3,"angle":0,"strokeWidth":1,"bold":false,"origin":"LEFT_BOTTOM","reverse":false,"expansion":0,"mirror":false}|
+{"type":"ATTR","ticket":26,"id":"0000000000000002000001"}||{"x":20,"y":20,"zIndex":2,"locked":false,"parentId":"0000000000000002","key":"Device","value":"cccccccccccccccc","keyVisible":false,"valueVisible":false,"fontFamily":null,"fontSize":10,"italic":false,"layerId":3,"angle":0,"strokeWidth":1,"bold":false,"origin":"LEFT_BOTTOM","reverse":false,"expansion":0,"mirror":false}|
+{"type":"ATTR","ticket":27,"id":"0000000000000002000002"}||{"x":20,"y":20,"zIndex":2,"locked":false,"parentId":"0000000000000002","key":"Footprint","value":"bbbbbbbbbbbbbbbb","keyVisible":false,"valueVisible":false,"fontFamily":null,"fontSize":10,"italic":false,"layerId":3,"angle":0,"strokeWidth":1,"bold":false,"origin":"LEFT_BOTTOM","reverse":false,"expansion":0,"mirror":false}|
+{"type":"PAD_NET","ticket":28,"id":"[\"PAD_NET\",\"0000000000000002\",\"1\",\"p1\"]"}||{"padNet":"SIG","padLen":0}|
