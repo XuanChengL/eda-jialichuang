@@ -4,7 +4,7 @@ from collections import Counter
 
 from .netlist import pcb, sch
 from .netlist.compare import compare
-from .rules.power import analyze
+from .rules import circuit_safety, connectors, power as supply
 from .rules.schema import load_rules
 
 
@@ -17,8 +17,14 @@ def complete(project, result, args):
     schematic = sch.build_sch(project)
     netlist, gaps = compare(board, schematic, issues)
     rules = load_rules(args.rules, project, board, schematic) if args.rules else {}
-    power, stages, power_gaps = analyze(project, board, rules, issues)
+    power, stages, power_gaps = supply.analyze(project, board, rules, issues)
     gaps.extend(power_gaps)
+    interfaces, connector_gaps = connectors.analyze(project, board, rules, issues)
+    safety, safety_gaps, bench = circuit_safety.analyze(project, board, schematic, rules, issues, power)
+    gaps.extend(connector_gaps)
+    gaps.extend(safety_gaps)
+    summary.update(connectors=interfaces, circuit_safety=safety)
+    coverage.update(connectors_checked=True, circuit_safety_rules=safety["configured"], bench_tests=bench)
     counts = Counter(i["severity"] for i in issues)
     limit = args.max_issues
     summary.update(netlist=netlist, power=power, errors=counts["ERROR"], warnings=counts["WARN"],

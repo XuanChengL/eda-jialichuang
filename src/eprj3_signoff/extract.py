@@ -36,7 +36,21 @@ _KEEP = {
 }
 
 
+COPPER = {"LINE", "ARC", "POLYGON", "POLY", "POUR", "POURED", "TRACK", "REGION", "FILL"}
+_COPPER_FIELDS = {"net", "netName", "layerId", "startX", "startY", "endX", "endY",
+                  "centerX", "centerY", "path", "points", "width", "radius"}
+
+
+def _copper_record(r):
+    # 保留边界和走线。覆铜结果只记录是否有填充，避免常驻整板 pourFill。
+    body = {k: v for k, v in r.body.items() if k in _COPPER_FIELDS}
+    if "pourFill" in r.body:
+        body["filled"] = bool(r.body["pourFill"])
+    return Record(r.line_no, {"id": r.header.get("id"), "type": r.type}, body)
+
+
 _ELECTRICAL = {
+    "PCB": COPPER,
     "SYMBOL": {"PIN", "ATTR", "CANVAS"},
     "SCH_PAGE": {"CANVAS", "WIRE", "LINE", "BUS", "JUNCTION", "NO_CONNECT"},
 }
@@ -69,7 +83,7 @@ def iter_documents(path: Path, *, electrical=False) -> Iterator[Document]:
             if r.body is None:
                 doc.rows.pop(key, None)
             else:
-                doc.rows[key] = r
+                doc.rows[key] = _copper_record(r) if doc.kind == "PCB" and r.type in COPPER else r
     if doc is None:
         raise RecordParseError(path, 1, "空文件，缺少 DOCHEAD")
     yield doc

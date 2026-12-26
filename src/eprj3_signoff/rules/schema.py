@@ -20,8 +20,8 @@ _FIELDS = {
     "testpoints": ("net ref", "pin"),
     "sequence": ("id", "after fit require verify"),
 }
-RESERVED = {"stackup", "thermal", "led_overcurrent", "afe", "connectors", "polarity",
-            "enable_pins", "interlocks", "isolation_bands"}
+RESERVED = {"stackup", "thermal", "isolation_bands"}
+_SAFETY = {"led_overcurrent", "afe", "connectors", "polarity", "enable_pins", "interlocks"}
 _NETS = {"net", "from", "to", "input", "output", "reference_net", "ground_net"}
 _REFS = {"ref", "unique_zero_ohm_bridge", "opamp", "resistor", "capacitor", "driver_ref"}
 _LISTS = {"refs", "after", "fit", "require", "verify"}
@@ -56,10 +56,206 @@ class SemanticRefError(ValueError):
         self.token = str(token)
 
 
+def _safety(data, check_ref, check_net, check_pin, sch):
+    from .connectors import ROLES
+    from .interlock import parse, state
+
+    def fields(row, required, optional=""):
+        if not isinstance(row, dict):
+            raise ValueError("安全规则应为对象")
+        missing = set(required.split()) - row.keys()
+        extra = row.keys() - set((required+" "+optional).split())
+        if missing or extra:
+            raise ValueError(f"安全规则缺少字段 {sorted(missing)}，未知字段 {sorted(extra)}")
+        for key, value in row.items():
+            if key in _REFS or key.endswith("_ref"):
+                check_ref(value)
+            elif key == "net" or key.endswith("_net"):
+                check_net(value)
+            elif key.endswith("_nets") or key == "forbid_enable_tie":
+                if not isinstance(value, list):
+                    raise ValueError(f"{key} 应为网络列表")
+                for net in value:
+                    check_net(net)
+            elif key.endswith(("_v", "_a", "_ohm", "_pf")):
+                _positive(value, key)
+                if key in {"max_current_a", "pull_value_ohm"} and not value:
+                    raise ValueError(f"{key} 应大于 0")
+            elif key in {"reversible", "interchangeable", "dynamic_verified", "readback_active_low"}:
+                if type(value) is not bool:
+                    raise ValueError(f"{key} 应为布尔值")
+            elif key in {"id", "footprint_group", "boolean_expr", "readback_gpio_mode", "notes"}:
+                _string(value, key)
+        return row
+
+    def choice(row, key, options):
+        if key in row and row[key] not in options.split():
+            raise ValueError(f"{key} 应取 {options} 之一")
+
+    def pin(ref, value):
+        if type(value) not in (str, int):
+            raise ValueError("引脚应为字符串或整数")
+        num = str(value).removeprefix(ref+".")
+        if "." in num:
+            raise ValueError(f"引脚与位号 {ref} 不符")
+        if sch and f"{ref}.{num}" not in sch.pins and not num.isdecimal():
+            matches = {p["pin"] for key, pins in sch.pins.items() if key.startswith(ref+".")
+                       for p in pins if p["name"] == num}
+            if len(matches) == 1:
+                num = matches.pop()
+        check_pin(ref, num)
+        return num
+
+    seen = set()
+    for row in _rows(data.get("connectors", []), "connectors"):
+        fields(row, "ref", "footprint_group pins reversible compatible interchangeable")
+        ref = row["ref"]
+        if ref in seen:
+            raise ValueError(f"接插件重复 {ref}")
+        seen.add(ref)
+        compatible = row.get("compatible", False)
+        if isinstance(compatible, list):
+            for peer in compatible:
+                check_ref(peer)
+        elif type(compatible) is not bool:
+            raise ValueError("compatible 应为布尔值或位号列表")
+        numbers = set()
+        for spec in _rows(row.get("pins", []), "connectors.pins"):
+            fields(spec, "pin", "net role voltage_v")
+            num = spec["pin"] = pin(ref, spec["pin"])
+            if num in numbers:
+                raise ValueError(f"{ref}.{num} 重复")
+            numbers.add(num)
+            if "role" in spec:
+                _string(spec["role"], "role")
+                role = spec["role"].upper()
+                spec["role"] = {"POWER": "POWER_POSITIVE", "GND": "GROUND"}.get(role, role)
+                if spec["role"] not in ROLES:
+                    raise ValueError("未知接插件角色")
+
+    terminals = "anode_pin cathode_pin positive_pin negative_pin"
+
+    def terminal_pins(row):
+        for key in terminals.split():
+            if key in row:
+                row[key] = pin(row["ref"], row[key])
+        a = row.get("anode_pin", row.get("positive_pin"))
+        k = row.get("cathode_pin", row.get("negative_pin"))
+        if a is not None and a == k:
+            raise ValueError("正负极不可使用同一引脚")
+
+    for row in _rows(data.get("polarity", []), "polarity"):
+        fields(row, "ref", "anode_net cathode_net positive_net negative_net "+terminals)
+        if not ({"anode_net", "cathode_net"} <= row.keys() or {"positive_net", "negative_net"} <= row.keys()):
+            raise ValueError("polarity 需要正负两端网络")
+        terminal_pins(row)
+    for row in _rows(data.get("led_overcurrent", []), "led_overcurrent"):
+        fields(row, "ref resistor anode_net cathode_net max_current_a",
+               "supply_net supply_v vf_v "+terminals)
+        terminal_pins(row)
+    for row in _rows(data.get("enable_pins", []), "enable_pins"):
+        fields(row, "ref pin active safe_default", "pull_allowed_nets internal_pull allow_direct_tie_nets")
+        row["pin"] = pin(row["ref"], row["pin"])
+        choice(row, "active", "high low")
+        choice(row, "safe_default", "on off")
+        choice(row, "internal_pull", "up down none unknown")
+
+    afe = fields(data.get("afe", {}), "", "tia guard_ring photodiode clamps rc_filter")
+    if "photodiode" in afe:
+        pd = fields(afe["photodiode"], "ref anode_net cathode_net", "bias_mode "+terminals)
+        choice(pd, "bias_mode", "reverse_bias photovoltaic")
+        terminal_pins(pd)
+    for row in _rows(afe.get("clamps", []), "afe.clamps"):
+        fields(row, "ref cathode_net", "anode_net "+terminals)
+        terminal_pins(row)
+    if "guard_ring" in afe:
+        row = fields(afe["guard_ring"], "net driver_ref driver_pin",
+                     "protected_net driver_output_net copper_layer")
+        row["driver_pin"] = pin(row["driver_ref"], row["driver_pin"])
+        choice(row, "copper_layer", "TOP BOTTOM")
+    if "tia" in afe:
+        row = fields(afe["tia"], "opamp feedback", "inverting_net noninverting_net output_net")
+        fields(row["feedback"], "resistor", "capacitor from_net to_net resistance_ohm capacitance_pf")
+    if "rc_filter" in afe:
+        row = fields(afe["rc_filter"], "stages elements", "input_net output_net")
+        if type(row["stages"]) is not int or row["stages"] < 1:
+            raise ValueError("stages 应为正整数")
+        for element in _rows(row["elements"], "rc_filter.elements"):
+            fields(element, "ref kind from_net to_net", "value")
+            choice(element, "kind", "series_r shunt_c")
+            if "value" in element:
+                if isinstance(element["value"], str):
+                    _string(element["value"], "value")
+                else:
+                    _positive(element["value"], "value")
+
+    ids = set()
+    for row in _rows(data.get("interlocks", []), "interlocks"):
+        fields(row, "id enable_pin enable_net",
+               "controlled_ref switch_ref enable_active enable_polarity required_inputs forbid_enable_tie "
+               "boolean_expr pull_ref pull_pin_supply pull_supply_net pull_pin_enable pull_value_ohm "
+               "contact_ref contact_pin_enable contact_pin_return contact_return_net contact_closed_means "
+               "readback_pin readback_net readback_active_low readback_gpio_mode truth_table "
+               "dynamic_verified notes clamp_ref")
+        if row["id"] in ids:
+            raise ValueError("interlocks.id 重复")
+        ids.add(row["id"])
+        ref = row.get("controlled_ref", row.get("switch_ref"))
+        check_ref(ref)
+        row["controlled_ref"] = ref
+        row["enable_pin"] = pin(ref, row["enable_pin"])
+        choice(row, "enable_polarity", "active_low active_high")
+        row.setdefault("enable_active", row.get("enable_polarity", "").removeprefix("active_"))
+        choice(row, "enable_active", "high low")
+        choice(row, "contact_closed_means", "allow deny")
+        for prefix, suffixes in (("pull", ("pin_supply", "pin_enable", "supply_net")),
+                                 ("contact", ("pin_enable", "pin_return", "return_net"))):
+            keys = [prefix+"_"+s for s in suffixes]
+            if any(k.startswith(prefix+"_") for k in row):
+                if not all(k in row for k in keys+[prefix+"_ref"]):
+                    raise ValueError(f"{prefix} 缺少引脚、网络或位号")
+                for key in keys[:2]:
+                    row[key] = pin(row[prefix+"_ref"], row[key])
+        if "readback_pin" in row or "readback_net" in row:
+            raw = row.get("readback_pin")
+            _string(raw, "readback_pin")
+            if "." not in raw or "readback_net" not in row:
+                raise ValueError("回读需要位号.脚号和网络")
+            owner = raw.split(".")[0]
+            check_ref(owner)
+            row["readback_pin"] = owner+"."+pin(owner, raw)
+        names = set()
+        for item in _rows(row.get("required_inputs", []), "required_inputs"):
+            fields(item, "ref", "id name pin pins safe_state fault_state")
+            if ("pin" in item) == ("pins" in item):
+                raise ValueError("必需输入应指定 pin 或 pins")
+            nums = [item.pop("pin")] if "pin" in item else item["pins"]
+            if not isinstance(nums, list) or not nums:
+                raise ValueError("pins 应为非空列表")
+            item["pins"] = [pin(item["ref"], n) for n in nums]
+            name = item.setdefault("id", item.get("name", item["ref"]))
+            _string(name, "输入标识")
+            if name in names or name.upper() in {"TRUE", "FALSE", "UNKNOWN", "AND", "OR", "NOT"}:
+                raise ValueError("联锁输入重名或使用保留词")
+            names.add(name)
+            safe = state(item.setdefault("safe_state", True))
+            if safe is None or state(item.setdefault("fault_state", not safe)) == safe:
+                raise ValueError("安全输入状态必须确定且区别于故障态")
+        if "boolean_expr" in row:
+            if not 1 <= len(names) <= 10:
+                raise ValueError("布尔表达式需要 1 至 10 个输入")
+            parse(row["boolean_expr"], names)
+        for entry in _rows(row.get("truth_table", []), "truth_table"):
+            fields(entry, "gate enable_level switch_state")
+            choice(entry, "gate", "closed open unknown")
+            choice(entry, "enable_level", "high low unknown")
+            choice(entry, "switch_state", "on off unknown")
+
+
 def _validate(data, project, pcb, sch):
     if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != 1:
         raise ValueError("必须声明整数 schema_version: 1")
-    extra = data.keys() - _FIELDS.keys() - RESERVED - {"schema_version", "board", "variant"}
+    extra = data.keys() - _FIELDS.keys() - RESERVED - _SAFETY - {"schema_version", "board", "variant"}
     if extra:
         raise UnknownField(sorted(extra)[0])
     for key in ("board", "variant"):
@@ -151,6 +347,8 @@ def _validate(data, project, pcb, sch):
             raise SemanticRefError(f"{stage['id']} 引用了不存在的前置阶段 {missing_after[0]}",
                                    missing_after[0])
 
+    _safety(data, check_ref, check_net, check_pin, sch)
+
     def extension(obj):
         if isinstance(obj, list):
             for item in obj:
@@ -172,29 +370,13 @@ def _validate(data, project, pcb, sch):
 
     for key in sorted(RESERVED.intersection(data)):
         value = data[key]
-        if key in {"stackup", "thermal", "afe"}:
+        if key in {"stackup", "thermal"}:
             if not isinstance(value, dict):
                 raise ValueError(f"{key} 应为对象")
-            if key == "afe":
-                for section, obj in value.items():
-                    if isinstance(obj, list):
-                        _rows(obj, f"afe.{section}")
-                    elif not isinstance(obj, dict):
-                        raise ValueError("afe 子项应为对象或对象列表")
-                for section, child in (("tia", "feedback"), ("rc_filter", "elements")):
-                    block = value.get(section, {})
-                    if not isinstance(block, dict):
-                        raise ValueError(f"afe.{section} 应为对象")
-                    if child == "feedback" and not isinstance(block.get(child, {}), dict):
-                        raise ValueError("afe.tia.feedback 应为对象")
-                    if child == "elements":
-                        _rows(block.get(child, []), "afe.rc_filter.elements")
             if key == "stackup" and value.get("unit", "auto") not in ("mil", "decimm", "auto", "unknown"):
                 raise ValueError("stackup.unit 无效")
         else:
             _rows(value, key)
-        if key == "led_overcurrent" and any(not {"ref", "resistor"} <= r.keys() for r in value):
-            raise ValueError("led_overcurrent 缺少 ref/resistor")
         extension(value)
     return data
 

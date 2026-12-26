@@ -4,7 +4,7 @@
 
 面向嘉立创EDA专业版 `.eprj3` 文件夹工程的离线签核工具。打样前可用它核对原理图、PCB、采购表和贴装坐标表，检查引脚网络与供电选通冲突。参赛赛道为 **工具生态赛道**。
 
-> 已实现 M1-A、M1-B、M2-A1 双源网表互校和 M2-A2 供电检查与分级推导。M2-A3、M2-B 和 M3 仍在计划中。详见 [目标验收表](docs/目标验收表.md)。
+> 已实现 M1-A、M1-B、M2-A1 双源网表互校、M2-A2 供电检查与分级推导、M2-A3 接插件/极性/LED/EN/AFE 与三值安全联锁。M2-B 硬核制造反向 LVS 与 2D 电热回流求解器、M3 交付与 Agent 接入仍在计划中。详见 [目标验收表](docs/目标验收表.md)。
 
 ## 要解决的问题
 
@@ -23,8 +23,8 @@
 | M1-B 已实现 | 四表逐位号对账，核对采购数量、坐标、层面、角度和一脚 |
 | M2-A1 已实现 | 从原理图几何关系独立恢复引脚网络，与 PCB 焊盘逐脚互校 |
 | M2-A2 已实现 | 受限 YAML / JSON、零欧识别、互斥和禁通检查、分级依赖与测点映射 |
-| M2-A3 计划中 | 接插件、极性、LED 过流、使能脚、模拟前端与联锁 |
-| M2-B 计划中 | 隔离带侵入、背面丝印方向、基于 IPC-2221 的一维载流-温升-压降快速筛查（非 FEM/CFD） |
+| M2-A3 已实现 | 全板同封装接插件脚序与 180° 反插扫描、极性/光电偏置、LED 过流、EN 悬空/默认态、AFE 保护环/钳位/TIA/RC 与 Kleene 三值安全联锁 |
+| M2-B 计划中 | Gerber+Drill 实铜反向 LVS、绕铣槽 2D 爬电求解、背面丝印 Chamfer、2D 有限体积 IR-Drop/热点温升与跨分割回流（非 3D FEM/CFD） |
 | M3 计划中 | 离线手焊定位 HTML、分级上电验收表、MCU 引脚 C99 头文件、MCP 服务和 Agent Skill |
 
 ## 安装
@@ -102,10 +102,13 @@ sequence:
 | `converters`、`links` | 转换器用 `ref/input/output` 表示有向依赖。显式低阻链接用 `ref/from/to`，方向用于分级，导通检查按双向处理。未声明的双端电阻要求有效零值，排除磁珠、电感、采样电阻和保险丝 |
 | `mutex`、`forbidden_paths` | 校验实装上下限。禁通项填写 `from/to/mode`，支持 `dc_short`、`vref_vdda`、`reverse_feed`、`battery_backfeed`。可达冲突在 `evidence.witness_path` 交替列出网络和位号 |
 | `sequence`、`testpoints` | 按 `after` 排序，增量模拟 `fit`，核对 `require`，列出 `verify` 和新可达网络。缺少阶段时按声明的依赖推导。测点优先采用显式指定、双源一致的 TP、纯探针焊盘、接插件，普通焊盘需人工确认 |
+| `connectors` | 零配置自动按 `(封装, 电气脚数)` 分组比对同封装电源/地脚序与电压冲突（`CONNECTOR_POWER_GND_SWAP`、`CONNECTOR_VOLTAGE_CONFLICT`），对无防呆排针或声明 `reversible: true` 的接插件按封装局部坐标质心 180° 旋转核验反插短路（`CONNECTOR_REVERSE_SHORT`，兼容单排与双排奇偶/U 形编号）；屏蔽/固定脚不干扰分组，`GND_SENSE`/`VIN_MON`/`3V3_EN` 等受控归类为信号 |
+| `polarity`、`led_overcurrent`、`enable_pins` | 按符号 `A/K` 引脚名或显式声明核验二极管/光电二极管反偏极性（`POLARITY_REVERSED`，不猜 1 脚为阴极）；按阻值解析（支持 `1k`/`100R`/`2k2`/`4R7`/`100mR`/`10kΩ`）核验 LED 正向电流并给最小阻值建议（`LED_OVERCURRENT`）；核验使能脚悬空（`EN_FLOATING`）与上电默认态冲突（`EN_DEFAULT_STATE_UNSAFE`） |
+| `afe`、`interlocks` | 核验驱动保护环（支持非 GND 驱动电位与实际铜层闭环，`AFE_GUARD_RING_WRONG_NET`）、钳位（`AFE_CLAMP_MISSING`）、TIA 反馈阻容（`AFE_TIA_FEEDBACK_MISSING`）与级联有效 RC 阶数（排除 0 Ω 旁路与 DNP，`AFE_RC_STAGE_COUNT`）；通过无 `eval` 递归下降强 Kleene 三值逻辑与静态拓扑路径核验安全联锁旁路并输出反例（`INTERLOCK_BYPASSED`），并强制提示实板动态示波器复测（`INTERLOCK_DYNAMIC_UNVERIFIED`，不计入静态覆盖缺口） |
 
 `power_sequence` 是供复核的分级计划。依赖环、已确认的供电冲突或关键装配状态不明会阻断推导。电压、容差、限流分别来自 `voltage_v`、`tolerance_v`、`current_limit_a`，缺失时标为“待人工确认”。负载电流 `current_a` 不作为限流值使用。网络分配与静态低阻路径无法证明铜箔导通、实际反向电流和动态时序。请在实板上电前独立核实。
 
-`stackup`、`thermal`、`led_overcurrent`、`afe`、`connectors`、`polarity`、`enable_pins`、`interlocks`、`isolation_bands` 当前只校验配置，专项检查尚未实现，使用这些字段会标记覆盖缺口。
+`stackup`、`thermal`、`isolation_bands` 当前只校验配置，专项几何与物理场求解在 M2-B 实现，使用这些字段会标记覆盖缺口。
 
 ### 对账口径
 
