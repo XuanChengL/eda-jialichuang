@@ -261,7 +261,17 @@ def _pin1(project: Project, part: Placement, center: Point, angle: float):
     pads = [p for p in project.pads_for(part) if p.num == "1"]
     if len(pads) != 1 or pads[0].center_x is None or pads[0].center_y is None:
         return None
-    x, y = _number(pads[0].center_x), _number(pads[0].center_y)
+    return pad_position(part, pads[0], center, angle)
+
+
+def pad_position(part, pad, center=None, angle=None):
+    if center is None:
+        center = _center(part)
+    if center is None or pad.center_x is None or pad.center_y is None:
+        return None
+    if angle is None:
+        angle = _number(part.source.rotation if part.source.rotation is not None else 0)
+    x, y = _number(pad.center_x), _number(pad.center_y)
     if part.source.layer == "BOTTOM":
         y = -y
     radians = math.radians(angle)

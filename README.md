@@ -2,9 +2,9 @@
 
 #嘉立创EDA AI生态热身赛
 
-面向嘉立创EDA专业版 `.eprj3` 文件夹工程的离线签核工具。打样前可用它检查原理图、PCB、采购表和贴装坐标表之间的差异。参赛赛道为 **工具生态赛道**。
+面向嘉立创EDA专业版 `.eprj3` 文件夹工程的离线签核工具。打样前可用它核对原理图、PCB、采购表和贴装坐标表，检查引脚网络与供电选通冲突。参赛赛道为 **工具生态赛道**。
 
-> 已实现 M1-A 工程只读解析与 SCH ↔ PCB 对账、M1-B 外部 BOM/CPL 对账与顶底面一脚核验。M2 的电路和制造规则、M3 的交付与 Agent 接入仍在计划中。详见 [目标验收表](docs/目标验收表.md)。
+> 已实现 M1-A、M1-B、M2-A1 双源网表互校和 M2-A2 供电检查与分级推导。M2-A3、M2-B 和 M3 仍在计划中。详见 [目标验收表](docs/目标验收表.md)。
 
 ## 要解决的问题
 
@@ -21,7 +21,10 @@
 |---|---|
 | M1-A 已实现 | 只读统计原理图、PCB 和拼板源文件，核对原理图和 PCB 的放置实例 |
 | M1-B 已实现 | 四表逐位号对账，核对采购数量、坐标、层面、角度和一脚 |
-| M2 计划中 | YAML 防烧板规则、隔离带侵入、背面丝印方向、基于 IPC-2221 的一维载流-温升-压降快速筛查（非 FEM/CFD） |
+| M2-A1 已实现 | 从原理图几何关系独立恢复引脚网络，与 PCB 焊盘逐脚互校 |
+| M2-A2 已实现 | 受限 YAML / JSON、零欧识别、互斥和禁通检查、分级依赖与测点映射 |
+| M2-A3 计划中 | 接插件、极性、LED 过流、使能脚、模拟前端与联锁 |
+| M2-B 计划中 | 隔离带侵入、背面丝印方向、基于 IPC-2221 的一维载流-温升-压降快速筛查（非 FEM/CFD） |
 | M3 计划中 | 离线手焊定位 HTML、分级上电验收表、MCU 引脚 C99 头文件、MCP 服务和 Agent Skill |
 
 ## 安装
@@ -52,19 +55,69 @@ eprj3-signoff reconcile ./board --bom parts.xlsx --bom-sheet BOM --dnp-sheet DNP
 eprj3-signoff reconcile ./board --bom parts.csv --cpl picks.tsv --cpl-unit mm --origin-mm 10 5 --cpl-scope smd-only
 ```
 
-退出码 `0` 表示无 ERROR，`1` 表示发现 ERROR，`2` 表示路径、参数或工程选择错误，`3` 表示解析失败（含缺列、单位错误、损坏文件），`5` 表示内部异常（`E_INTERNAL`）。`--strict` 将 WARN 升级为 ERROR。未安装命令行入口时可设置 `PYTHONPATH=src`，用 `python -m eprj3_signoff` 调用相同入口。
+退出码 `0` 表示检查通过，`1` 表示发现 ERROR，`2` 表示路径、参数或工程选择错误，`3` 表示解析失败（含缺列、单位错误、损坏文件），`4` 表示 `check --require-coverage` 覆盖不足，`5` 表示内部异常（`E_INTERNAL`）。`--strict` 遇到 WARN 返回 1。`reconcile` 会升级问题级别，`check` 保留原级别和计数。未安装命令行入口时可设置 `PYTHONPATH=src`，用 `python -m eprj3_signoff` 调用相同入口。
+
+### 网表与供电检查
+
+```bash
+eprj3-signoff check ./board --compact --json
+eprj3-signoff check ./board --board Main --rules board.yaml --bom parts.csv --cpl picks.csv --cpl-unit mm --max-issues 20 --strict --require-coverage --json
+```
+
+`check` 接受 `reconcile` 的全部表格选项。多张 PCB 按文档标题选板，漏选时返回 2 并列出板名。若索引提供原理图所属板，工具只比较所选板的原理图。规则中的 `board` 和 `variant` 是配置标识，选板使用 `--board`。
+
+- PCB 从 `PAD_NET` 外壳 ID 解析器件、脚号与焊盘 ID，核对封装库后计算毫米坐标。空网焊盘彼此独立。原理图按页变换引脚触点，连接端点、T 形接点、明确节点和引脚，普通十字交叉保持分离。同名网络按名称跨页汇总。明确冲突报 `NETLIST_SCH_PCB_MISMATCH`。总线、复用模块、匿名或冲突网络进入 `coverage.gaps`。
+- 未给规则时，工具仍检查网表和零欧候选风险。多个实装零欧将不同电压标签汇入同一网络时只报推断告警。此时 `coverage.power_rules=false`，要求完整覆盖会返回 4。未提供的可选 BOM/CPL 单独标为 `false`。
+- `--json` 返回 `eprj3-signoff/report@1`。查看 `summary.netlist.matched/connected`、`summary.power.zero_ohm_count`、`coverage.gaps` 和 `coverage.unresolved`。`--compact` 省略三张实体表，`--max-issues N` 只截断问题列表，真实总数和截断标志见 `summary.total_issues`、`summary.truncated`。即使 N 为 0，退出码仍按全部结果计算。
+- 返回 1 优先于覆盖不足的 4。参数、解析和内部错误在 `--json` 下分别返回 2、3、5，并在标准输出提供 `eprj3-signoff/error@1`。
+
+#### 板级规则示例
+
+以下为合成示例。请按目标板实际网络、位号和引脚调整，保存为 UTF-8 的 `board.yaml`。也可使用同结构的 JSON。
+
+```yaml
+schema_version: 1
+board: demo
+variant: default
+sources:
+  - {id: in_a, net: INPUT_A, parallel_allowed: false}
+  - {id: in_b, net: INPUT_B, parallel_allowed: false}
+links:
+  - {ref: R1, from: INPUT_A, to: SYS, role: power_select}
+  - {ref: R2, from: INPUT_B, to: SYS, role: power_select}
+mutex:
+  - {id: select, refs: [R1, R2], min_fitted: 1, max_fitted: 1}
+testpoints:
+  - {net: SYS, ref: TP1, pin: "1"}
+sequence:
+  - {id: input, require: [INPUT_A], verify: [INPUT_A]}
+  - {id: output, after: [input], fit: [R1], verify: [SYS]}
+```
+
+规则要求整数 `schema_version: 1`。YAML 支持两空格缩进、映射和列表、行内集合、单双引号、简单标量、有限数字、布尔值、null 和注释。拒绝 Tab 缩进、多文档、标签、锚点、别名、合并键、重复键和未知顶层字段。引用缺失的位号、网络、引脚、前置阶段或互斥组计数不合法均返回 3。
+
+| 字段 | 判据 |
+|---|---|
+| `sources`、`rails` | 按 `net` 声明源和电源轨。源需要 `id`，双方均明确允许并联才放行。检查声明电源与常用地网或 `grounding.net/reference_net` 的低阻连通 |
+| `converters`、`links` | 转换器用 `ref/input/output` 表示有向依赖。显式低阻链接用 `ref/from/to`，方向用于分级，导通检查按双向处理。未声明的双端电阻要求有效零值，排除磁珠、电感、采样电阻和保险丝 |
+| `mutex`、`forbidden_paths` | 校验实装上下限。禁通项填写 `from/to/mode`，支持 `dc_short`、`vref_vdda`、`reverse_feed`、`battery_backfeed`。可达冲突在 `evidence.witness_path` 交替列出网络和位号 |
+| `sequence`、`testpoints` | 按 `after` 排序，增量模拟 `fit`，核对 `require`，列出 `verify` 和新可达网络。缺少阶段时按声明的依赖推导。测点优先采用显式指定、双源一致的 TP、纯探针焊盘、接插件，普通焊盘需人工确认 |
+
+`power_sequence` 是供复核的分级计划。依赖环、已确认的供电冲突或关键装配状态不明会阻断推导。电压、容差、限流分别来自 `voltage_v`、`tolerance_v`、`current_limit_a`，缺失时标为“待人工确认”。负载电流 `current_a` 不作为限流值使用。网络分配与静态低阻路径无法证明铜箔导通、实际反向电流和动态时序。请在实板上电前独立核实。
+
+`stackup`、`thermal`、`led_overcurrent`、`afe`、`connectors`、`polarity`、`enable_pins`、`interlocks`、`isolation_bands` 当前只校验配置，专项检查尚未实现，使用这些字段会标记覆盖缺口。
 
 ### 对账口径
 
 - 每个 `DOCHEAD` 开启独立文档。仅统计 `SCH_PAGE` 和 `PCB` 的放置实例。空 body 表示删除。实例 `ATTR` 按 `parentId` 关联，非空值优先于 `COMPONENT.attrs` 和 `DEVICE.META.attributes`。SCH 与 PCB 按 UUID 和可解析的封装标题核对。提供 CPL 后另从 PCB 的封装库提取局部焊盘中心。
 - 排除库符号类型 17–22（模块、网络标识、端口、图框、非电气符号和短接符），以及缺位号、含 `?` 或以 `#` 开头的标识。无封装且无供应商料号的原理图标注在不进 BOM 或不转 PCB 时排除。JSON 的 `summary.excluded` 按原因统计。两侧都标明 `Assembly=Probe pad only` 且不进 BOM 的位置单列在 `probe_pads`，保留来源，不按 TP 前缀过滤。
 - `Add into BOM=no` 或 `DNP=yes` 计为不贴装。仍需转 PCB 的 DNP 器件也核对位号、C 编号和封装。缺省按进 BOM、转 PCB 处理。只对贴装器件缺失有效 C 编号报 WARN。不同的有效 C 编号、封装、BOM 或 DNP 状态报 ERROR。
-- 原理图按位号聚合。子部件属性冲突、重复放置同一 PART、同一 Unique ID 拆成多个位号均报 ERROR。同符号同型号同 C 编号的多个位号刚好拼成一套互补 PART 时提示 WARN。多个 PCB 共用同一位号空间，重复位号报错，使用时请按单板工程核对。
+- 原理图按位号聚合。子部件属性冲突、重复放置同一 PART、同一 Unique ID 拆成多个位号均报 ERROR。同符号同型号同 C 编号的多个位号刚好拼成一套互补 PART 时提示 WARN。`reconcile` 中多个 PCB 共用同一位号空间，重复位号报错，使用时请按单板工程核对。
 - JSON 的 `sch` 和 `pcb` 按位号列出实例，`issues` 包含规则、级别、详情和来源。`nets` 统计有效 NET 配置记录，`pad_nets` 统计有效焊盘网络映射，`standalone_pads` 只统计板图独立 PAD。三项均排除库模板。
 
 ### 外部表格与核验边界
 
-外部对账要求工程中只有一张 PCB。工具先做 SCH ↔ PCB 对账，再用 PCB 位号和装配状态核对 BOM、CPL，并检查 BOM 标明的 DNP 是否混入 CPL。省略两份外表时保留 M1-A 输出。提供外表时 JSON 增加 `schema`、`status`、`coverage`，问题附带来源单元格、证据和置信度。
+`reconcile` 外部对账要求工程中只有一张 PCB。工具先做 SCH ↔ PCB 对账，再用 PCB 位号和装配状态核对 BOM、CPL，并检查 BOM 标明的 DNP 是否混入 CPL。省略两份外表时保留 M1-A 输出。提供外表时 JSON 增加 `schema`、`status`、`coverage`，问题附带来源单元格、证据和置信度。
 
 - CSV、TSV 自动识别逗号、制表符或分号。支持 UTF-8、带 BOM 的 UTF-16。自动降级 GB18030 会提示 WARN，可用 `--encoding gb18030` 显式声明。第一条非空、非注释行应为表头。
 - XLSX 按名称选择可见主表（如 `BOM`、`PickAndPlace`），无法确定时请指定工作表。只有 `--dnp-sheet` 指定的不装配表会额外读入。工具不合并手焊等辅助表，不执行公式，关键字段含公式或错误值时要求先复核并导出静态值。旧版 `.xls` 请另存为 XLSX。

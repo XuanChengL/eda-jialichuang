@@ -36,7 +36,17 @@ _KEEP = {
 }
 
 
-def iter_documents(path: Path) -> Iterator[Document]:
+_ELECTRICAL = {
+    "SYMBOL": {"PIN", "ATTR", "CANVAS"},
+    "SCH_PAGE": {"CANVAS", "WIRE", "LINE", "BUS", "JUNCTION", "NO_CONNECT"},
+}
+
+
+class BoardSelectionError(ValueError):
+    pass
+
+
+def iter_documents(path: Path, *, electrical=False) -> Iterator[Document]:
     doc = None
     for r in iter_records(path):
         if r.body is not None and not isinstance(r.body, dict):
@@ -49,7 +59,8 @@ def iter_documents(path: Path) -> Iterator[Document]:
             doc = Document(str(r.body["docType"]), str(r.body.get("uuid", "")))
         elif doc is None:
             raise RecordParseError(path, r.line_no, "记录出现在 DOCHEAD 之前")
-        elif r.type in _KEEP.get(doc.kind, ()):
+        elif (r.type in _KEEP.get(doc.kind, ()) or
+              electrical and r.type in _ELECTRICAL.get(doc.kind, ())):
             ident = r.header.get("id")
             if r.type == "COMPONENT" and not ident:
                 raise RecordParseError(path, r.line_no, "COMPONENT 缺少 id")
@@ -119,6 +130,14 @@ class Project:
     # 文件内 UUID 才有意义。保留全部同号焊盘，不能任选一个作为一脚。
     footprint_pads: dict[tuple[str, str], tuple[Pad, ...]] = field(default_factory=dict)
 
+    # 仅 check 保留电气文档和有效属性，保持旧命令的实体输出不变。
+    documents: list[tuple[str, Document, dict]] = field(default_factory=list)
+    properties: dict[tuple[str, int], dict] = field(default_factory=dict)
+    board_components: dict[str, dict[str, Placement]] = field(default_factory=dict)
+
+    def attrs(self, part: Placement) -> dict:
+        return self.properties.get((part.source.file, part.source.line), {})
+
     def pads_for(self, part: Placement) -> tuple[Pad, ...]:
         return self.footprint_pads.get((part.source.file, part.footprint_id), ())
 
@@ -150,16 +169,34 @@ def _flag(value, default: bool) -> bool:
     raise ValueError(f"无法识别的布尔标志 {token!r}")
 
 
-def _placement(r: Record, source: Source, attrs: dict, library: dict,
-               project: Project) -> Placement | None:
+def effective_attrs(r, attrs, library):
     # ATTR > COMPONENT.attrs > DEVICE.META.attributes。null 表示继承。
     own = {k: v for k, v in (r.body.get("attrs") or {}).items() if v is not None}
     own.update({k: v for k, v in attrs.items() if v is not None})
-    ref = _text(own.get("Designator"))
     dev_name = _name_ref(own.get("DeviceName"))
     device = library.get(("DEVICE", _text(own.get("Device") or dev_name.get("uuid"))))
     meta = device.meta if device else {}
     props = {**(meta.get("attributes") or {}), **own}
+    return props, meta, dev_name
+
+
+def attributes(doc):
+    attrs = defaultdict(dict)
+    for r in doc.records("ATTR"):
+        b = r.body
+        parent = _text(b.get("parentId") or r.header.get("parentId"))
+        if parent and b.get("key"):
+            attrs[parent][_text(b["key"])] = b.get("value")
+    return attrs
+
+
+def _placement(r: Record, source: Source, attrs: dict, library: dict,
+               project: Project) -> Placement | None:
+    props, meta, dev_name = effective_attrs(r, attrs, library)
+    ref = _text(attrs.get("Designator") if attrs.get("Designator") is not None
+                else (r.body.get("attrs") or {}).get("Designator"))
+    if project.documents:
+        project.properties[source.file, source.line] = {"_tags": meta.get("tags", []), **props}
     symbol_id = _text(props.get("Symbol"))
     symbol = library.get(("SYMBOL", symbol_id))
     symbol_type = _text(symbol.meta.get("docType")) if symbol else ""
@@ -204,15 +241,34 @@ def _placement(r: Record, source: Source, attrs: dict, library: dict,
     )
 
 
-def extract_project(root: Path) -> Project:
-    project = Project()
+def _sources(root, electrical):
     for path in list_source_files(root):
         if path.suffix not in (".esch2", ".epcb2"):
             continue
-        docs = list(iter_documents(path))
+        docs = list(iter_documents(path, electrical=electrical))
         library = {(d.kind, d.uuid): d for d in docs if d.uuid and
                    d.kind in {"SYMBOL", "DEVICE", "FOOTPRINT"}}
         relative = path.relative_to(root).as_posix()
+        yield path, relative, docs, library
+
+
+def extract_project(root: Path, *, electrical=False, board=None, profile=None) -> Project:
+    project = Project()
+    sources = _sources(root, electrical)
+    if electrical:
+        sources = list(sources)
+        pcbs = [(d.meta.get("title") or path.stem, d) for path, _, docs, _ in sources
+                for d in docs if d.kind == "PCB"]
+        if not pcbs:
+            raise ValueError("工程缺少 PCB 文档")
+        selected = [d for title, d in pcbs if board is None or board == title]
+        if len(selected) != 1:
+            names = ", ".join(str(title) for title, _ in pcbs)
+            raise BoardSelectionError(f"请用 --board 指定一张 PCB，可选板名 {names}")
+        profile = profile or {}
+        pcb_id = selected[0].meta.get("board") or profile.get("pcbs", {}).get(
+            selected[0].uuid, {}).get("board")
+    for path, relative, docs, library in sources:
         for (kind, uuid), fp in library.items():
             if kind == "FOOTPRINT" and path.suffix == ".epcb2":
                 project.footprint_pads[relative, uuid] = tuple(
@@ -225,17 +281,22 @@ def extract_project(root: Path) -> Project:
                 continue
             pcb = doc.kind == "PCB"
             page = _text(doc.meta.get("title") or path.stem)
+            if electrical:
+                if pcb and doc is not selected[0]:
+                    continue
+                if not pcb:
+                    sch_id = doc.meta.get("schematic")
+                    owner = doc.meta.get("board") or profile.get("schematics", {}).get(
+                        sch_id, {}).get("board")
+                    if owner and pcb_id and owner != pcb_id:
+                        continue
+                project.documents.append((relative, doc, library))
             (project.boards if pcb else project.pages).append(page)
             if pcb:
                 project.nets += sum(1 for _ in doc.records("NET"))
                 project.pad_nets += sum(1 for _ in doc.records("PAD_NET"))
                 project.standalone_pads += sum(1 for _ in doc.records("PAD"))
-            attrs = defaultdict(dict)
-            for r in doc.records("ATTR"):
-                b = r.body
-                parent = _text(b.get("parentId") or r.header.get("parentId"))
-                if parent and b.get("key"):
-                    attrs[parent][_text(b["key"])] = b.get("value")
+            attrs = attributes(doc)
             for r in doc.records("COMPONENT"):
                 b = r.body
                 ident = str(r.header["id"])
@@ -251,6 +312,8 @@ def extract_project(root: Path) -> Project:
                 except (ValueError, TypeError, KeyError, AttributeError) as exc:
                     raise RecordParseError(path, r.line_no, f"器件属性错误：{exc}") from exc
                 if part:
+                    if pcb and electrical:
+                        project.board_components.setdefault(page, {})[ident] = part
                     table = project.pcb if pcb else project.sch
                     table.setdefault(part.designator, []).append(part)
     # 纯探针焊盘没有待装器件。两侧均明确标记才移出器件表，单侧误改仍参与对账。

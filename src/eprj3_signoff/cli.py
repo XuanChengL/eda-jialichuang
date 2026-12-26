@@ -6,12 +6,13 @@ import argparse
 import codecs
 import json
 import math
+import re
 import sys
 from dataclasses import asdict
 from pathlib import Path
 
 from . import __version__
-from .extract import extract_project
+from .extract import BoardSelectionError, extract_project
 from .reconcile import reconcile
 from .records import RecordParseError, find_project_index, list_source_files, summarize_file
 from .tables.bom import read_bom
@@ -23,12 +24,20 @@ def _error(args: argparse.Namespace, code: int, error_code: str, message: str) -
     prefix = "解析错误" if code == 3 else "错误"
     print(f"{prefix}：{message}", file=sys.stderr)
     if getattr(args, "json", False):
-        print(json.dumps({
+        payload = {
             "schema": "eprj3-signoff/error@1",
             "status": "ERROR",
             "code": error_code,
             "message": message,
-        }, ensure_ascii=False))
+        }
+        match = re.match(r"^(.+):(\d+):(\d+):\s*(.*)$", message)
+        if match:
+            payload.update(file=match[1], line=int(match[2]), column=int(match[3]))
+        else:
+            match2 = re.match(r"^(.+):(\d+):\s*(.*)$", message)
+            if match2:
+                payload.update(file=match2[1], line=int(match2[2]), column=1)
+        print(json.dumps(payload, ensure_ascii=False))
     return code
 
 
@@ -99,8 +108,15 @@ def _validate_options(args):
 
 
 def _cmd_reconcile(args: argparse.Namespace) -> int:
+    checking = args.command == "check"
+    strict = args.strict and not checking
     try:
         _validate_options(args)
+        if checking:
+            if args.rules is not None and not args.rules.is_file():
+                raise ValueError(f"找不到规则文件 {args.rules}")
+            if args.max_issues is not None and args.max_issues < 0:
+                raise ValueError("--max-issues 应为非负整数")
         path = Path(args.project).resolve(strict=True)
         if path.is_file() and path.suffix.lower() != ".eprj3":
             raise ValueError("请指定工程目录或 .eprj3 索引")
@@ -108,23 +124,37 @@ def _cmd_reconcile(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as exc:
         return _error(args, 2, "E_USAGE", str(exc))
     try:
-        if not isinstance(json.loads(index.read_text(encoding="utf-8-sig")), dict):
+        data = json.loads(index.read_text(encoding="utf-8-sig"))
+        if not isinstance(data, dict):
             raise ValueError(f"{index} 索引应为 JSON 对象")
-        project = extract_project(index.parent)
+        if checking:
+            project = extract_project(index.parent, electrical=True, board=args.board,
+                                      profile=data.get("profile"))
+        else:
+            project = extract_project(index.parent)
         if not project.pages and not project.boards:
             raise ValueError("未找到 SCH_PAGE 或 PCB 文档")
-    except (OSError, ValueError) as exc:
+    except BoardSelectionError as exc:
+        return _error(args, 2, "E_USAGE", str(exc))
+    except (OSError, ValueError, OverflowError, AttributeError, TypeError) as exc:
         return _error(args, 3, "E_PARSE", str(exc))
 
-    result = reconcile(project, strict=args.strict)
-    if args.bom or args.cpl:
+    result = reconcile(project, strict=strict)
+    if checking or args.bom or args.cpl:
         if len(project.boards) != 1:
             return _error(args, 2, "E_USAGE", "外部表格核对要求单张 PCB")
-        audit = Audit(project, result, args.strict)
+        audit = Audit(project, result, strict)
         try:
             if args.bom:
-                audit.bom(*read_bom(args.bom, sheet=args.bom_sheet, dnp_sheet=args.dnp_sheet,
-                                    encoding=args.encoding))
+                groups, notes = read_bom(args.bom, sheet=args.bom_sheet, dnp_sheet=args.dnp_sheet,
+                                         encoding=args.encoding)
+                audit.bom(groups, notes)
+                if checking:
+                    expanded = {(g.row.sheet, g.row.row): list(g.refs) for g in groups}
+                    for finding in result["issues"]:
+                        if finding["rule_id"] == "BOM_DNP_UNKNOWN":
+                            loc = finding["locations"][-1]
+                            finding["designators"] = expanded[loc["sheet"], loc["row"]]
             if args.cpl:
                 audit.cpl(*read_cpl(args.cpl, sheet=args.cpl_sheet, unit=args.cpl_unit,
                                     encoding=args.encoding),
@@ -134,13 +164,19 @@ def _cmd_reconcile(args: argparse.Namespace) -> int:
             audit.finish()
         except (OSError, ValueError, OverflowError) as exc:
             return _error(args, 3, "E_PARSE", str(exc))
+    if checking:
+        from .check import complete
+        try:
+            code = complete(project, result, args)
+        except (OSError, ValueError, OverflowError) as exc:
+            return _error(args, 3, "E_PARSE", str(exc))
     s = result["summary"]
     if args.json:
         output = {"project": index.stem, "strict": args.strict, **result}
-        for side in ("sch", "pcb", "probe_pads"):
+        for side in (() if checking and args.compact else ("sch", "pcb", "probe_pads")):
             output[side] = {ref: [asdict(p) for p in parts]
                             for ref, parts in getattr(project, side).items()}
-        print(json.dumps(output, ensure_ascii=False, indent=2))
+        print(json.dumps(output, ensure_ascii=False, indent=None if checking and args.compact else 2))
     else:
         print(f"{index.stem}  原理图 {s['pages']} 页，PCB {s['boards']} 张")
         for side in ("sch", "pcb"):
@@ -155,15 +191,20 @@ def _cmd_reconcile(args: argparse.Namespace) -> int:
             cpl = s["cpl"]
             print(f"CPL  匹配 {cpl['matched']}/{cpl['expected']}，"
                   f"一脚已核对 {result['coverage']['pin1_checked']}")
+        if checking:
+            netlist = s["netlist"]
+            print(f"有网引脚匹配 {netlist['matched']}/{netlist['connected']}，"
+                  f"零欧器件 {s['power']['zero_ohm_count']}，分级 {len(result['power_sequence'])}，"
+                  f"覆盖缺口 {len(result['coverage']['gaps'])}")
         for issue in result["issues"]:
-            locations = ", ".join(f"{p['page']} ({p['x']}, {p['y']})" for p in issue["sources"])
+            locations = ", ".join(f"{p['page']} ({p['x']}, {p['y']})" for p in issue.get("sources", []))
             for loc in issue.get("locations", []):
                 if "row" in loc:
                     locations += f" {loc['file']} {loc['sheet']}!{loc['row']}"
             print(f"{issue['severity']} {issue['rule_id']} {issue['designator']} "
                   f"{issue['detail']}  {locations}")
         print(f"ERROR {s['errors']}  WARN {s['warnings']}")
-    return int(s["errors"] > 0)
+    return code if checking else int(s["errors"] > 0)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -180,28 +221,41 @@ def build_parser() -> argparse.ArgumentParser:
     p_inspect.set_defaults(func=_cmd_inspect)
 
     p_reconcile = sub.add_parser("reconcile", help="只读核对原理图与 PCB 的放置器件")
-    p_reconcile.add_argument("project", help=".eprj3 工程目录或 .eprj3 索引文件")
-    p_reconcile.add_argument("--json", action="store_true", help="输出实体、统计和问题详情")
-    p_reconcile.add_argument("--strict", action="store_true", help="将 WARN 升级为 ERROR")
-    p_reconcile.add_argument("--bom", type=Path, help="采购表 CSV/TSV/XLSX")
-    p_reconcile.add_argument("--cpl", type=Path, help="坐标表 CSV/TSV/XLSX")
-    p_reconcile.add_argument("--bom-sheet", help="采购工作表名")
-    p_reconcile.add_argument("--dnp-sheet", help="额外的不装配工作表名")
-    p_reconcile.add_argument("--cpl-sheet", help="坐标工作表名")
-    p_reconcile.add_argument("--cpl-scope", choices=("all-fitted", "smd-only"))
-    p_reconcile.add_argument("--cpl-unit", choices=("mm", "mil", "inch"))
-    p_reconcile.add_argument("--origin-mm", type=float, nargs=2, metavar=("X", "Y"),
+    p_check = sub.add_parser("check", help="双源网表互校和供电检查")
+    p_check.add_argument("--board", help="PCB 文档标题")
+    p_check.add_argument("--rules", type=Path, help="受限 YAML 或 JSON 板级规则")
+    p_check.add_argument("--compact", action="store_true", help="省略实体表")
+    p_check.add_argument("--max-issues", type=int, help="限制输出问题条数")
+    p_check.add_argument("--require-coverage", action="store_true", help="覆盖不足时返回 4")
+    for command in (p_reconcile, p_check):
+        command.add_argument("project", help=".eprj3 工程目录或 .eprj3 索引文件")
+        command.add_argument("--json", action="store_true", help="输出实体、统计和问题详情")
+        command.add_argument("--strict", action="store_true", help="有 WARN 时返回失败")
+        command.add_argument("--bom", type=Path, help="采购表 CSV/TSV/XLSX")
+        command.add_argument("--cpl", type=Path, help="坐标表 CSV/TSV/XLSX")
+        command.add_argument("--bom-sheet", help="采购工作表名")
+        command.add_argument("--dnp-sheet", help="额外的不装配工作表名")
+        command.add_argument("--cpl-sheet", help="坐标工作表名")
+        command.add_argument("--cpl-scope", choices=("all-fitted", "smd-only"))
+        command.add_argument("--cpl-unit", choices=("mm", "mil", "inch"))
+        command.add_argument("--origin-mm", type=float, nargs=2, metavar=("X", "Y"),
                              help="CPL 原点在 PCB 中的毫米坐标")
-    p_reconcile.add_argument("--pos-tol-mm", type=float, help="中心、参考点容差，默认 0.05")
-    p_reconcile.add_argument("--pin1-tol-mm", type=float, help="一脚容差，默认 0.05")
-    p_reconcile.add_argument("--angle-tol-deg", type=float, help="环形角度容差，默认 0.5")
-    p_reconcile.add_argument("--encoding", help="显式指定 CSV/TSV 文本编码")
-    p_reconcile.set_defaults(func=_cmd_reconcile)
+        command.add_argument("--pos-tol-mm", type=float, help="中心、参考点容差，默认 0.05")
+        command.add_argument("--pin1-tol-mm", type=float, help="一脚容差，默认 0.05")
+        command.add_argument("--angle-tol-deg", type=float, help="环形角度容差，默认 0.5")
+        command.add_argument("--encoding", help="显式指定 CSV/TSV 文本编码")
+        command.set_defaults(func=_cmd_reconcile)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    argv = sys.argv[1:] if argv is None else argv
+    try:
+        args = build_parser().parse_args(argv)
+    except SystemExit as exc:
+        if exc.code == 2 and "check" in argv and "--json" in argv:
+            return _error(argparse.Namespace(json=True), 2, "E_USAGE", "check 参数错误，请查看 --help")
+        raise
     try:
         return int(args.func(args))
     except Exception as exc:
