@@ -38,11 +38,12 @@ _KEEP = {
 
 COPPER = {"LINE", "ARC", "POLYGON", "POLY", "POUR", "POURED", "TRACK", "REGION", "FILL"}
 _COPPER_FIELDS = {"net", "netName", "layerId", "startX", "startY", "endX", "endY",
-                  "centerX", "centerY", "path", "points", "width", "radius"}
+                  "centerX", "centerY", "path", "points", "width", "radius", "pourFill",
+                  "regionType", "prohibitType", "strokeWidth"}
 
 
 def _copper_record(r):
-    # 保留边界和走线。覆铜结果只记录是否有填充，避免常驻整板 pourFill。
+    # 保留边界和走线。电气检查同时使用真实填充与热焊盘辐条。
     body = {k: v for k, v in r.body.items() if k in _COPPER_FIELDS}
     if "pourFill" in r.body:
         body["filled"] = bool(r.body["pourFill"])
@@ -50,7 +51,7 @@ def _copper_record(r):
 
 
 _ELECTRICAL = {
-    "PCB": COPPER,
+    "PCB": COPPER | {"VIA", "STRING", "LAYER", "LAYER_PHYS"},
     "SYMBOL": {"PIN", "ATTR", "CANVAS"},
     "SCH_PAGE": {"CANVAS", "WIRE", "LINE", "BUS", "JUNCTION", "NO_CONNECT"},
 }

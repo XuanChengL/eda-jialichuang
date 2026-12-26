@@ -113,6 +113,8 @@ def _cmd_reconcile(args: argparse.Namespace) -> int:
     try:
         _validate_options(args)
         if checking:
+            if args.gerber is not None and not args.gerber.exists():
+                raise ValueError(f"找不到生产包 {args.gerber}")
             if args.rules is not None and not args.rules.is_file():
                 raise ValueError(f"找不到规则文件 {args.rules}")
             if args.max_issues is not None and args.max_issues < 0:
@@ -224,6 +226,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_check = sub.add_parser("check", help="双源网表互校和供电检查")
     p_check.add_argument("--board", help="PCB 文档标题")
     p_check.add_argument("--rules", type=Path, help="受限 YAML 或 JSON 板级规则")
+    p_check.add_argument("--gerber", type=Path, help="Gerber / Excellon ZIP 或目录")
     p_check.add_argument("--compact", action="store_true", help="省略实体表")
     p_check.add_argument("--max-issues", type=int, help="限制输出问题条数")
     p_check.add_argument("--require-coverage", action="store_true", help="覆盖不足时返回 4")

@@ -20,7 +20,7 @@ _FIELDS = {
     "testpoints": ("net ref", "pin"),
     "sequence": ("id", "after fit require verify"),
 }
-RESERVED = {"stackup", "thermal", "isolation_bands"}
+RESERVED = {"stackup", "thermal"}
 _SAFETY = {"led_overcurrent", "afe", "connectors", "polarity", "enable_pins", "interlocks"}
 _NETS = {"net", "from", "to", "input", "output", "reference_net", "ground_net"}
 _REFS = {"ref", "unique_zero_ohm_bridge", "opamp", "resistor", "capacitor", "driver_ref"}
@@ -264,10 +264,125 @@ def _safety(data, check_ref, check_net, check_pin, sch):
             choice(entry, "switch_state", "on off unknown")
 
 
+def _manufacturing(data, check_ref, check_net):
+    from ..manufacturing.geometry import edges, intersection
+
+    def number(v):
+        if type(v) not in (int, float) or not math.isfinite(v):
+            raise ValueError("隔离带坐标必须是有限数")
+        return v
+
+    def polygon(row):
+        if isinstance(row, list):
+            points = row
+        elif isinstance(row, dict):
+            if "polygon" in row:
+                if any(k in row for k in box_keys):
+                    raise ValueError("不能同时声明多边形和矩形")
+                points = row["polygon"]
+            else:
+                coords = []
+                for k in ("x_min", "y_min", "x_max", "y_max"):
+                    if k in row and k+"_mm" in row:
+                        raise ValueError(f"重复坐标 {k}")
+                    coords.append(number(row.get(k, row.get(k+"_mm"))))
+                x, y, u, v = coords
+                if x >= u or y >= v:
+                    raise ValueError("隔离带矩形边界无效")
+                points = [[x, y], [u, y], [u, v], [x, v]]
+        else:
+            raise ValueError("隔离带或槽孔格式错误")
+        if not isinstance(points, list) or not 3 <= len(points) <= 1024:
+            raise ValueError("多边形需要 3 至 1024 个顶点")
+        for p in points:
+            if not isinstance(p, list) or len(p) != 2:
+                raise ValueError("多边形顶点应为 [x, y]")
+            for v in p:
+                number(v)
+        if points[0] == points[-1]:
+            points = points[:-1]
+        if len(set(map(tuple, points))) != len(points) or not sum(
+                x*v-y*u for (x, y), (u, v) in edges(points)):
+            raise ValueError("多边形退化")
+        lines = list(edges(points))
+        for i, line in enumerate(lines):
+            for j in range(i+2, len(lines)):
+                if not (i == 0 and j == len(lines)-1) and intersection(*line, *lines[j]):
+                    raise ValueError("多边形自交")
+        return points
+
+    config = data.get("manufacturing", {})
+    if not isinstance(config, dict) or config.keys()-{
+            "stencil_thickness_mm", "min_area_ratio", "stencil_min_area_ratio"}:
+        raise ValueError("manufacturing 配置错误")
+    if "min_area_ratio" in config and "stencil_min_area_ratio" in config:
+        raise ValueError("重复钢网阈值")
+    for k, v in config.items():
+        if number(v) <= 0:
+            raise ValueError(f"{k} 应大于 0")
+    box_keys = {f"{axis}_{end}{suffix}" for axis in "xy" for end in ("min", "max")
+                for suffix in ("", "_mm")}
+    allowed = box_keys | {"polygon", "layers", "exempt_refs", "id", "domain_a", "domain_b",
+                          "domain_a_nets", "domain_b_nets", "min_clearance_mm", "min_creepage_mm",
+                          "slots", "band_policy", "body_crossing_exemptions"}
+    ids = set()
+    for i, row in enumerate(_rows(data.get("isolation_bands", []), "isolation_bands")):
+        if row.keys()-allowed:
+            raise ValueError(f"未知隔离带字段 {sorted(row.keys()-allowed)}")
+        name = row.setdefault("id", str(i+1))
+        _string(name, "id")
+        if name in ids:
+            raise ValueError("隔离带 id 重复")
+        ids.add(name)
+        row["polygon"] = polygon(row)
+        for k in box_keys:
+            row.pop(k, None)
+        for key in ("layers", "exempt_refs", "domain_a_nets", "domain_b_nets", "slots"):
+            if key in row and not isinstance(row[key], list):
+                raise ValueError(f"{key} 应为列表")
+        for k in ("min_clearance_mm", "min_creepage_mm"):
+            if k in row:
+                _positive(row[k], k)
+        if row.get("band_policy", "copper_keepout_all_layers_all_nets") != "copper_keepout_all_layers_all_nets":
+            raise ValueError("未知隔离带策略")
+        for value in row.get("layers", []):
+            if type(value) is int or isinstance(value, str) and value.isdecimal():
+                if int(value) not in (1, 2) and not 15 <= int(value) <= 46:
+                    raise ValueError("隔离带层号无效")
+            else:
+                _string(value, "layers")
+        for ref in row.get("exempt_refs", []):
+            check_ref(ref)
+        for item in _rows(row.get("body_crossing_exemptions", []), "body_crossing_exemptions"):
+            check_ref(item.get("ref"))
+            polygon({k.removeprefix("body_"): v for k, v in item.items() if k.startswith("body_")})
+            if item.keys()-{"ref", "mounting"}-{"body_"+k for k in box_keys}:
+                raise ValueError("未知器件本体字段")
+        for key in ("domain_a", "domain_b"):
+            if key in row:
+                spec = row[key]
+                if not isinstance(spec, dict) or spec.keys()-{"name", "anchor_net"}-box_keys:
+                    raise ValueError("隔离域配置错误")
+                check_net(spec.get("anchor_net"))
+                for k in box_keys & spec.keys():
+                    number(spec[k])
+                row.setdefault(key+"_nets", [spec["anchor_net"]])
+            for net in row.get(key+"_nets", []):
+                check_net(net)
+        a, b = (set(row.get(key+"_nets", [])) for key in ("domain_a", "domain_b"))
+        if a & b or bool(a) != bool(b):
+            raise ValueError("隔离域应成对声明且网络不可重叠")
+        for slot in row.get("slots", []):
+            if isinstance(slot, dict) and slot.keys()-box_keys-{"polygon"}:
+                raise ValueError("未知槽孔字段")
+        row["slots"] = [polygon(slot) for slot in row.get("slots", [])]
+
+
 def _validate(data, project, pcb, sch):
     if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != 1:
         raise ValueError("必须声明整数 schema_version: 1")
-    extra = data.keys() - _FIELDS.keys() - RESERVED - _SAFETY - {"schema_version", "board", "variant"}
+    extra = data.keys() - _FIELDS.keys() - RESERVED - _SAFETY - {
+        "schema_version", "board", "variant", "isolation_bands", "manufacturing"}
     if extra:
         raise UnknownField(sorted(extra)[0])
     for key in ("board", "variant"):
@@ -360,6 +475,7 @@ def _validate(data, project, pcb, sch):
                                    missing_after[0])
 
     _safety(data, check_ref, check_net, check_pin, sch)
+    _manufacturing(data, check_ref, check_net)
 
     def extension(obj):
         if isinstance(obj, list):

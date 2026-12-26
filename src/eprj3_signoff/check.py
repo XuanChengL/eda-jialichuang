@@ -2,6 +2,7 @@
 
 from collections import Counter
 
+from . import manufacturing
 from .netlist import pcb, sch
 from .netlist.compare import compare
 from .rules import circuit_safety, connectors, power as supply
@@ -25,6 +26,8 @@ def complete(project, result, args):
     gaps.extend(safety_gaps)
     summary.update(connectors=interfaces, circuit_safety=safety)
     coverage.update(connectors_checked=True, circuit_safety_rules=safety["configured"], bench_tests=bench)
+    summary["manufacturing"] = manufacturing.analyze(
+        project, board, rules, getattr(args, "gerber", None), issues, coverage, gaps)
     counts = Counter(i["severity"] for i in issues)
     limit = args.max_issues
     summary.update(netlist=netlist, power=power, errors=counts["ERROR"], warnings=counts["WARN"],

@@ -4,7 +4,7 @@
 
 面向嘉立创EDA专业版 `.eprj3` 文件夹工程的离线签核工具。打样前可用它核对原理图、PCB、采购表和贴装坐标表，检查引脚网络与供电选通冲突。参赛赛道为 **工具生态赛道**。
 
-> 已实现 M1-A、M1-B、M2-A1 双源网表互校、M2-A2 供电检查与分级推导、M2-A3 接插件/极性/LED/EN/AFE 与三值安全联锁。M2-B 硬核制造反向 LVS 与 2D 电热回流求解器、M3 交付与 Agent 接入仍在计划中。详见 [目标验收表](docs/目标验收表.md)。
+> 已实现 M1-A、M1-B、M2-A1 双源网表互校、M2-A2 供电检查与分级推导、M2-A3 接插件/极性/LED/EN/AFE 与三值安全联锁。M2-B1 已支持生产包几何核验。M2-B2 的 2D 电热回流求解器、M3 交付与 Agent 接入仍在计划中。详见 [目标验收表](docs/目标验收表.md)。
 
 ## 要解决的问题
 
@@ -24,7 +24,8 @@
 | M2-A1 已实现 | 从原理图几何关系独立恢复引脚网络，与 PCB 焊盘逐脚互校 |
 | M2-A2 已实现 | 受限 YAML / JSON、零欧识别、互斥和禁通检查、分级依赖与测点映射 |
 | M2-A3 已实现 | 全板同封装接插件脚序与 180° 反插扫描、极性/光电偏置、LED 过流、EN 悬空/默认态、AFE 保护环/钳位/TIA/RC 与 Kleene 三值安全联锁 |
-| M2-B 计划中 | Gerber+Drill 实铜反向 LVS、绕铣槽 2D 爬电求解、背面丝印 Chamfer、2D 有限体积 IR-Drop/热点温升与跨分割回流（非 3D FEM/CFD） |
+| M2-B1 已实现 | Gerber 与 Excellon 实铜反向 LVS、过孔互校、隔离带、绕槽爬电、钢网与底层丝印检查 |
+| M2-B2 计划中 | 2D 有限体积 IR-Drop/热点温升与跨分割回流（非 3D FEM/CFD） |
 | M3 计划中 | 离线手焊定位 HTML、分级上电验收表、MCU 引脚 C99 头文件、MCP 服务和 Agent Skill |
 
 ## 安装
@@ -108,7 +109,7 @@ sequence:
 
 `power_sequence` 是供复核的分级计划。依赖环、已确认的供电冲突或关键装配状态不明会阻断推导。电压、容差、限流分别来自 `voltage_v`、`tolerance_v`、`current_limit_a`，缺失时标为“待人工确认”。负载电流 `current_a` 不作为限流值使用。网络分配与静态低阻路径无法证明铜箔导通、实际反向电流和动态时序。请在实板上电前独立核实。
 
-`stackup`、`thermal`、`isolation_bands` 当前只校验配置，专项几何与物理场求解在 M2-B 实现，使用这些字段会标记覆盖缺口。
+`stackup`、`thermal` 当前只校验配置，专项求解计划在 M2-B2 实现，使用这些字段会标记覆盖缺口。
 
 #### 接插件与电路安全
 
@@ -150,6 +151,42 @@ interlocks:
 - `Add into BOM=no` 或 `DNP=yes` 计为不贴装。仍需转 PCB 的 DNP 器件也核对位号、C 编号和封装。缺省按进 BOM、转 PCB 处理。只对贴装器件缺失有效 C 编号报 WARN。不同的有效 C 编号、封装、BOM 或 DNP 状态报 ERROR。
 - 原理图按位号聚合。子部件属性冲突、重复放置同一 PART、同一 Unique ID 拆成多个位号均报 ERROR。同符号同型号同 C 编号的多个位号刚好拼成一套互补 PART 时提示 WARN。`reconcile` 中多个 PCB 共用同一位号空间，重复位号报错，使用时请按单板工程核对。
 - JSON 的 `sch` 和 `pcb` 按位号列出实例，`issues` 包含规则、级别、详情和来源。`nets` 统计有效 NET 配置记录，`pad_nets` 统计有效焊盘网络映射，`standalone_pads` 只统计板图独立 PAD。三项均排除库模板。
+
+### 生产包与隔离带检查
+
+```bash
+eprj3-signoff check ./board --gerber ./fab.zip --strict --compact --json
+eprj3-signoff check ./board --gerber ./fab --rules board.yaml --compact --json
+```
+
+`--gerber` 接受生产目录或 ZIP。请使用与 PCB 同一原点、方向和版本的完整单板导出。ZIP 只在内存中读取，限制为 2048 个成员，单项 24 MiB，合计 64 MiB。缺路径返回 2，损坏包、无效绘图指令或钻孔记录返回 3。文档层、钻孔图、文本与 JSON 均不参与实铜重建。
+
+以下为合成规则，可合并进已有的版本 1 配置。距离、厚度和坐标均用 mm。示例阈值仅用于演示，实际限值由设计者按产品要求声明。
+
+```yaml
+schema_version: 1
+manufacturing:
+  stencil_thickness_mm: 0.12
+  stencil_min_area_ratio: 0.66
+isolation_bands:
+  - id: barrier
+    polygon: [[8, 0], [12, 0], [12, 20], [8, 20]]
+    layers: [TOP, BOTTOM]
+    exempt_refs: []
+    domain_a_nets: [LOGIC_GND]
+    domain_b_nets: [FIELD_GND]
+    min_clearance_mm: 3
+    min_creepage_mm: 5
+    slots:
+      - polygon: [[9, 6], [10, 6], [10, 14], [9, 14]]
+```
+
+- 矩形可用 `x_min/x_max/y_min/y_max` 或对应的 `_mm` 字段代替 `polygon`。层可写数字 ID、PCB 层名或 `L1_TOP` 等叠层标签。也支持 `domain_a/domain_b` 中的 `anchor_net`。仅声明隔离带时检查侵入，成对指定域网络后计算同层铜边界距离。器件本体跨带声明不豁免下方铜，`exempt_refs` 仅豁免指定位号的焊盘侵入。
+- `summary.manufacturing` 包含 `drill`、`lvs`、`pours`、`isolation_bands`、`stencil` 和 `silkscreen`。查看 `clearance_segment_mm` 和 `creepage_path_mm` 可复核最近点及绕槽折线。覆盖项 `gerber_lvs` 表示是否核对有网焊盘，`creepage_checked`、`stencil_checked`、`silkscreen_checked` 分别统计可测隔离带、开窗和方向判定数。
+- 实铜连通采用候选空间索引、轮廓奇偶填充、胶囊与多边形接触测试、金属化孔跨层合并。按 PCB 有网焊盘中心定位，再结合原理图逐脚对账。重复钻孔按毫米坐标和孔径保留三位小数去重，过孔匹配容差 0.05 mm。缺少铜层可能导致开路，只有部分辅助层的输入不能证明整板通过。
+- 光绘支持常用 RS-274X 导出、圆光圈绘线、区域、暗清极性和宏图元 1/4/5/20/21。圆弧按弦离散，清铜对圆边采用多边形近似。未建模盲埋孔层跨、钻偏和电镀公差。铺铜按实际填充与辐条检查，填充项数与光绘区域数一致仅说明数量吻合。
+- 沿面距离采用二维槽边可见性图，考虑板框内轮廓、机械槽线、非金属化开孔及声明槽。禁布区不改变板面。结果用于同层筛查，复杂板边、跨面通路及认证要求仍需工程复核。
+- 钢网检查独立闪孔和区域开窗，面积比为面积除以周长与厚度的乘积。默认厚度 0.12 mm 时告警标为推断。无底层光绘时仅提示混合镜像标志。有光绘时对局部笔画和非对称字模做双向 Chamfer 比较，对称、聚类失败或分数接近的文字计入 `unknown`，需从底视图人工确认。
 
 ### 外部表格与核验边界
 
