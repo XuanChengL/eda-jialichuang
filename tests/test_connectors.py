@@ -106,3 +106,11 @@ connectors:
         self.pcb.write_text(text+record("PAD_NET", json.dumps(["PAD_NET", "J1", "S1", "sh"]),
                                         padNet="GND"), encoding="utf8")
         self.assertEqual(self.cli()["issues"][0]["rule_id"], "CONNECTOR_REVERSE_SHORT")
+
+    def test_numeric_mount_hole_and_unkeyed_header(self):
+        self.layout([(0, 0), (100, 0), (160, 20)], 1, "Unkeyed Header")
+        text = self.pcb.read_text(encoding="utf8")
+        self.pcb.write_text(text.replace('"num": "3"', '"num": "3", "padType": "NPTH"'), encoding="utf8")
+        issue, = self.cli()["issues"]
+        self.assertEqual(issue["rule_id"], "CONNECTOR_REVERSE_SHORT")
+        self.assertEqual([p["pin"] for p in issue["locations"]], ["1", "2"])

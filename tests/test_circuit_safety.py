@@ -5,13 +5,13 @@ from eprj3_signoff.rules.interlock import evaluate, parse
 from test_netlist import BoardTest, record
 
 
-def name_pins(path, ref, names):
+def name_pins(path, ref, names, *, extra=""):
     text = path.read_text(encoding="utf8")
     start = text.index('{"type": "DOCHEAD", "id": "'+ref+'"}')
     end = text.index('{"type": "DOCHEAD"', start+1)
     attrs = "".join(record("ATTR", "name"+str(i), parentId=f"p{i}", key="Pin Name", value=name)
                     for i, name in enumerate(names))
-    path.write_text(text[:end]+attrs+text[end:], encoding="utf8")
+    path.write_text(text[:end]+attrs+extra+text[end:], encoding="utf8")
 
 
 class SafetyTests(BoardTest):
@@ -73,6 +73,23 @@ class SafetyTests(BoardTest):
             rules = self.lamp(value, **kwargs)
             self.assertTrue(any("led_overcurrent" in g for g in self.cli(rules=rules)["coverage"]["gaps"]))
 
+    def test_driver_input_is_not_a_power_output(self):
+        rules = self.lamp("1R")
+        attr = record("ATTR", "direction", parentId="p1", key="Pin Type", value="Input")
+        name_pins(self.sch, "U2", ["VCC", "IN", "GND"], extra=attr)
+        result = self.cli(rules=rules)
+        self.assertTrue(any("驱动输出" in g for g in result["coverage"]["gaps"]))
+
+    def test_enable_known_driver_default(self):
+        self.make({"U1": ["ENA"], "U2": ["ENA"]})
+        rules = dict(schema_version=1, enable_pins=[dict(ref="U1", pin=1, active="high", safe_default="off")])
+        with self.sch.open("a", encoding="utf8") as f:
+            f.write(record("ATTR", "init", parentId="U2-p0", key="Default State", value="high"))
+        issue, = self.cli(rules=rules, code=1)["issues"]
+        self.assertEqual(issue["rule_id"], "EN_DEFAULT_STATE_UNSAFE")
+        self.assertEqual(issue["evidence"]["drivers"], {"U2.1": "high"})
+        self.assertEqual(issue["evidence"]["active"], "high")
+
     def test_enable(self):
         row = dict(ref="U1", pin="1", active="high", safe_default="off")
         rules = dict(schema_version=1, enable_pins=[row])
@@ -123,6 +140,12 @@ class SafetyTests(BoardTest):
                 evidence = self.cli(rules=rules, code=1)["issues"][0]["evidence"]
                 self.assertEqual(evidence["copper"][0]["net"], "AGND")
                 self.assertTrue(evidence["protected_pads"][0]["x_mm"])
+        for layer, name, code in [(1, "GUARD", 0), (1, "AGND", 1), (3, "GUARD", 1)]:
+            copper = record("POLY", "ring", layerId=layer, netName=name, points=coords)
+            self.pcb.write_text(board+copper, encoding="utf8")
+            report = self.cli(rules=rules, code=code)
+            if name == "AGND":
+                self.assertTrue(any(p.get("type") == "POLY" for p in report["issues"][0]["locations"]))
 
     def test_clamp_feedback(self):
         parts = {"U1": ["OUT", "IN"], "Rf": ["IN", "OUT"], "Cf": ["OUT", "IN"], "D1": ["IN", "REF"]}
@@ -200,6 +223,52 @@ class SafetyTests(BoardTest):
                 self.assertEqual(issue["evidence"]["witness_path"], ["EN", "R1", "VCC"])
         self.make({**self.lock_parts(), "R1": ["EN", "VCC"]}, dnp={"R1"})
         self.cli(rules=self.lock_rules())
+
+    def test_unconditional_and_unsafe_truth_table(self):
+        self.make(self.lock_parts())
+        rules = self.lock_rules()
+        lock = rules["interlocks"][0]
+        lock["truth_table"] = [dict(estop_open=False, mcu_ok=True, allow=True),
+                               dict(estop_open="UNKNOWN", mcu_ok=True, allow=False)]
+        self.cli(rules=rules)
+        lock["truth_table"][1]["allow"] = True
+        issue, dynamic = self.cli(code=1, rules=rules)["issues"]
+        self.assertEqual(issue["evidence"]["counterexample"], {"estop_open": "UNKNOWN", "mcu_ok": "TRUE"})
+        self.assertEqual(dynamic["rule_id"], "INTERLOCK_DYNAMIC_UNVERIFIED")
+        del lock["truth_table"][1]["mcu_ok"]
+        self.cli(code=3, rules=rules)
+        lock.update(truth_table=[], required_inputs=[], boolean_expr="TRUE")
+        issue, dynamic = self.cli(code=1, rules=rules)["issues"]
+        self.assertEqual(issue["rule_id"], "INTERLOCK_BYPASSED")
+        self.assertTrue(issue["evidence"]["counterexample"]["unconditional"])
+
+    def test_series_contacts_and_forbidden_tie(self):
+        self.make({"U1": ["EN"], "J1": ["EN", "MID"], "J2": ["MID", "VCC"]})
+        rules = self.lock_rules()
+        inputs = [dict(ref="J1", pins=[1, 2]), dict(ref="J2", pins=[1, 2])]
+        rules["interlocks"][0].update(required_inputs=inputs, boolean_expr="J1 AND J2")
+        self.cli(rules=rules)
+        self.make({"U1": ["VCC"], "J1": ["EN", "MID"], "J2": ["MID", "VCC"]})
+        issue, dynamic = self.cli(code=1, rules=rules)["issues"]
+        self.assertEqual(issue["evidence"]["forbidden_tie"], "VCC")
+        self.assertTrue({"VCC", "EN"} <= set(issue["nets"]))
+        self.assertEqual(dynamic["evidence"]["measurements"][0]["net"], "VCC")
+
+    def test_pin_level_precedence(self):
+        self.make({"D1": ["GND", "A_OUT"]})
+        name_pins(self.sch, "D1", ["A", "K"])
+        row = dict(ref="D1", anode_net="A_OUT", cathode_net="GND", anode_pin=2)
+        rules = dict(schema_version=1, polarity=[row])
+        report = self.cli(rules=rules)
+        self.assertFalse(any("极性" in g for g in report["coverage"]["gaps"]))
+
+    def test_clamps_missing_grouped_by_endpoints(self):
+        self.make({"D1": ["IN", "REF"], "D2": ["REF", "IN"]}, dnp={"D1", "D2"})
+        clamps = [dict(ref="D1", anode_net="IN", cathode_net="REF"),
+                  dict(ref="D2", anode_net="REF", cathode_net="IN")]
+        issue, = self.cli(code=1, rules=dict(schema_version=1, afe=dict(clamps=clamps)))["issues"]
+        self.assertEqual(issue["rule_id"], "AFE_CLAMP_MISSING")
+        self.assertEqual(issue["designators"], ["D1", "D2"])
 
     def test_switch_alias_and_qualified_names(self):
         self.make({"U4": ["PWR_EN"], "J6": ["PWR_EN", "GND"], "R_PU": ["3V3", "PWR_EN"],

@@ -202,11 +202,15 @@ def _safety(data, check_ref, check_net, check_pin, sch):
         ids.add(row["id"])
         ref = row.get("controlled_ref", row.get("switch_ref"))
         check_ref(ref)
+        if row.get("switch_ref", ref) != ref:
+            raise ValueError("switch_ref 与 controlled_ref 指向不同器件")
         row["controlled_ref"] = ref
         row["enable_pin"] = pin(ref, row["enable_pin"])
         choice(row, "enable_polarity", "active_low active_high")
         row.setdefault("enable_active", row.get("enable_polarity", "").removeprefix("active_"))
         choice(row, "enable_active", "high low")
+        if row.get("enable_polarity", "active_"+row["enable_active"]) != "active_"+row["enable_active"]:
+            raise ValueError("enable_polarity 与 enable_active 不一致")
         choice(row, "contact_closed_means", "allow deny")
         for prefix, suffixes in (("pull", ("pin_supply", "pin_enable", "supply_net")),
                                  ("contact", ("pin_enable", "pin_return", "return_net"))):
@@ -233,19 +237,27 @@ def _safety(data, check_ref, check_net, check_pin, sch):
             if not isinstance(nums, list) or not nums:
                 raise ValueError("pins 应为非空列表")
             item["pins"] = [pin(item["ref"], n) for n in nums]
+            if len(set(item["pins"])) != len(nums):
+                raise ValueError("联锁输入的引脚重复")
             name = item.setdefault("id", item.get("name", item["ref"]))
             _string(name, "输入标识")
-            if name in names or name.upper() in {"TRUE", "FALSE", "UNKNOWN", "AND", "OR", "NOT"}:
+            if name in names or name.upper() in {"TRUE", "FALSE", "UNKNOWN", "AND", "OR", "NOT", "ALLOW"}:
                 raise ValueError("联锁输入重名或使用保留词")
             names.add(name)
             safe = state(item.setdefault("safe_state", True))
             if safe is None or state(item.setdefault("fault_state", not safe)) == safe:
                 raise ValueError("安全输入状态必须确定且区别于故障态")
         if "boolean_expr" in row:
-            if not 1 <= len(names) <= 10:
-                raise ValueError("布尔表达式需要 1 至 10 个输入")
+            if len(names) > 10:
+                raise ValueError("布尔表达式最多支持 10 个输入")
             parse(row["boolean_expr"], names)
         for entry in _rows(row.get("truth_table", []), "truth_table"):
+            if "allow" in entry:
+                if entry.keys() != names | {"allow"} or type(entry["allow"]) is not bool:
+                    raise ValueError("真值行须给出每个输入及布尔值 allow")
+                for name in names:
+                    state(entry[name])
+                continue
             fields(entry, "gate enable_level switch_state")
             choice(entry, "gate", "closed open unknown")
             choice(entry, "enable_level", "high low unknown")

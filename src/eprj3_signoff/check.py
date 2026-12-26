@@ -19,7 +19,7 @@ def complete(project, result, args):
     rules = load_rules(args.rules, project, board, schematic) if args.rules else {}
     power, stages, power_gaps = supply.analyze(project, board, rules, issues)
     gaps.extend(power_gaps)
-    interfaces, connector_gaps = connectors.analyze(project, board, rules, issues)
+    interfaces, connector_gaps = connectors.analyze(project, board, rules, issues, schematic)
     safety, safety_gaps, bench = circuit_safety.analyze(project, board, schematic, rules, issues, power)
     gaps.extend(connector_gaps)
     gaps.extend(safety_gaps)

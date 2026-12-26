@@ -8,8 +8,9 @@ from itertools import combinations
 
 _PREFIX = re.compile(r"^(?:J|P|CN|X|CON)(?:\d|_)", re.I)
 _HEADER = re.compile(r"header|排针|排母|(?:^|[\W_])HDR(?:$|[\W_\d])", re.I)
-_KEYED = re.compile(r"USB|JST|(?:^|[\W_])(?:XH|PH|SH)(?:$|[\W_\d])|keyed|shrouded|"
-                    r"box.?header|防呆|缺口|牛角|简牛", re.I)
+_KEYED = re.compile(r"USB|JST|(?:^|[\W_])(?:XH|PH|SH)(?:$|[\W_\d])|(?<!un)keyed|shrouded|"
+                    r"box.?header|(?<!无)防呆|缺口|牛角|简牛", re.I)
+_MECHANICAL = re.compile(r"(?:SHIELD|SHELL|CASE|MH|MOUNT|NPTH)\d*|S[1-4]", re.I)
 _KIND = re.compile(r"connector|terminal|接插件|端子|插座", re.I)
 _GND = re.compile(r"(?:(?:A|D|P|ISO_?|SYS_?|MCU_?|HV_?)?GND(?:_(?:A|D|P|ISO|SYS|MCU|HV|PWR|ANA|DIG|\d+)|\d*)|VSS[A-Z0-9_]*)")
 _SIGNAL = re.compile(r"_(?:FB|SENSE|MON|DET|EN|PG|FAULT|ADC)(?:_|$)|^VREF_IN$")
@@ -137,10 +138,11 @@ def _compare(a, b, issues):
                               warn=not (explicit or crossed and fp and fp == other_fp), contacts=swaps))
 
 
-def analyze(project, pcb, rules, issues):
+def analyze(project, pcb, rules, issues, sch=None):
     start, groups, gaps = len(issues), defaultdict(list), []
     configs = {r["ref"]: r for r in rules.get("connectors", [])}
     roles = Roles(rules)
+    library = next(lib for _, doc, lib in project.documents if doc.kind == "PCB")
     checked = 0
     for ref, parts in sorted(project.pcb.items()):
         part, row = parts[0], configs.get(ref, {})
@@ -155,6 +157,14 @@ def analyze(project, pcb, rules, issues):
         for pad in project.pads_for(part):
             num = pad.num
             if not num.isdecimal():
+                continue
+            # 有的库给外壳焊脚、非金属化定位孔也分配数字编号。
+            body = library["FOOTPRINT", part.footprint_id].rows["PAD", pad.id].body
+            names = [body.get(key) for key in ("name", "padType", "holeType")]
+            if sch:
+                names.extend(p["name"] for p in sch.pins.get(f"{ref}.{num}", []))
+            if (body.get("isPlated") is False or specs.get(num, {}).get("role") == "SHIELD"
+                    or any(_MECHANICAL.fullmatch(str(name).strip()) for name in names)):
                 continue
             locs = pcb.pins.get(f"{ref}.{num}", [])
             nets = {p["net"] for p in locs}

@@ -40,8 +40,9 @@ class Circuit:
                  if len(self.pads[ref]) == 2}
         self.graph = ConductiveGraph(edges, self.fitted)
 
-    def report(self, rule, refs, detail, hint, **evidence):
+    def report(self, rule, refs, detail, hint, *, extra_locations=(), **evidence):
         pads = [p for ref in dict.fromkeys(refs) for p in self.pads[ref]]
+        pads.extend(extra_locations)
         self.issues.append(finding(rule, detail, refs, pads, hint, **evidence))
 
     def net(self, ref, pin):
@@ -73,7 +74,11 @@ class Circuit:
             return
         a, k = row.get("anode_pin", row.get("positive_pin")), row.get("cathode_pin", row.get("negative_pin"))
         nums = {p["pin"] for p in self.pads[ref]}
+        # 两端器件只要显式指定一端，另一端也随之确定，优先于库符号名。
+        explicit = a is not None or k is not None
         for side, labels in enumerate(({"A", "ANODE", "+", "P"}, {"K", "C", "CATHODE", "-", "N"})):
+            if explicit and len(nums) == 2:
+                break
             matches = {num for num in nums if num.upper() in labels or any(
                 str(p["name"]).strip().upper() in labels for p in self.sch.pins.get(f"{ref}.{num}", []))}
             if len(matches) == 1:
@@ -82,11 +87,11 @@ class Circuit:
                 if side == 1 and k is None:
                     k = matches.pop()
         if len(nums) == 2:
-            if a and not k:
+            if a in nums and not k:
                 k = next(iter(nums-{a}))
-            if k and not a:
+            if k in nums and not a:
                 a = next(iter(nums-{k}))
-        if not a or not k or a == k:
+        if a not in nums or k not in nums or a == k:
             self.gaps.append(f"{ref} 极性脚未知，请声明 anode_pin/cathode_pin")
             return
         expected_a = row.get("anode_net", row.get("positive_net"))
@@ -118,8 +123,19 @@ class Circuit:
             self.gaps.append(reason+" 限流电阻未串接到阳极")
             return
         driver = next(iter(nets-{anode}))
-        driven = any(p["ref"] in self.fitted and re.match(r"^(U|IC)\w", p["ref"], re.I)
-                     and supply in self.nets(p["ref"]) for p in self.pcb.nets.get(driver, []))
+        driven = False
+        for pad in self.pcb.nets.get(driver, []):
+            chip = pad["ref"]
+            if (chip not in self.fitted or not re.match(r"^(U|IC|MCU)\w", chip, re.I)
+                    or supply not in self.nets(chip)):
+                continue
+            for symbol in self.sch.pins.get(f"{chip}.{pad['pin']}", []):
+                kind = str(symbol["type"]).lower()
+                if kind not in {"input", "in", "输入"} and (
+                        kind in {"output", "out", "输出"} or
+                        re.search(r"(?:^|_)OUT(?:PUT)?(?:\d|_|$)", driver, re.I) or
+                        re.match(r"^(?:OUT|Q|Y)\d*$", str(symbol["name"]), re.I)):
+                    driven = True
         if not driver or driver == row["cathode_net"] or (driver != supply and not (
                 driven and self.roles.describe(driver)["role"] == "SIGNAL")):
             self.gaps.append(reason+" 无法确认供电轨或同轨供电的驱动输出")
@@ -131,6 +147,9 @@ class Circuit:
             return
         current = max(0, vs-vf)/r if r else None
         minimum = max(0, vs-vf)/limit
+        if not math.isfinite(minimum) or current is not None and not math.isfinite(current):
+            self.gaps.append(reason+" 计算结果超出有限数范围")
+            return
         if r == 0 or current > limit and not math.isclose(current, limit, rel_tol=1e-12):
             self.report("LED_OVERCURRENT", [ref, resistor], "限流电阻为零或最大正向电流超限",
                         f"将 {resistor} 改为 ≥{max(1, math.ceil(minimum - 1e-12))} Ω，并校核余量",
@@ -161,7 +180,7 @@ class Circuit:
         internal = row.get("internal_pull", "none")
         aliases = self.reachable(net) if net else set()
         direct = {self.level(n) for n in aliases} - {None}
-        pulls, drivers, unresolved = {}, set(), set()
+        pulls, targets, drivers, unresolved = {}, {}, {}, set()
         for alias in sorted(aliases):
             for pad in self.pcb.nets[alias]:
                 other = pad["ref"]
@@ -176,17 +195,26 @@ class Circuit:
                     levels = {self.level(n) for n in self.reachable(target)} - {None}
                     if len(levels) == 1:
                         pulls[other] = levels.pop()
+                        targets[other] = target
                         if "pull_allowed_nets" in row and target not in row["pull_allowed_nets"]:
                             self.gaps.append(f"{other} 上下拉网络 {target} 未获许可")
                 elif re.match(r"^(U|IC|MCU)\w", other, re.I):
-                    drivers.add(other)
+                    key = f"{other}.{pad['pin']}"
+                    symbols = self.sch.pins.get(key, [])
+                    if symbols and all(str(p["type"]).lower() in {"input", "in", "输入"} for p in symbols):
+                        continue
+                    states = {p.get("default_state") for p in symbols}
+                    if len(states) == 1 and None not in states:
+                        drivers[key] = states.pop()
+                    else:
+                        unresolved.add(key)
         if direct and "allow_direct_tie_nets" in row and not aliases.intersection(row["allow_direct_tie_nets"]):
             self.gaps.append(f"{ref}.{pin} 直连网络未获许可")
         if internal in ("up", "down"):
             pulls["internal"] = "high" if internal == "up" else "low"
-        levels = direct or set(pulls.values())
-        if not direct and (drivers or unresolved):
-            self.gaps.append(f"{ref}.{pin} 驱动默认态或阻值未知 {sorted(drivers | unresolved)}")
+        levels = direct or set(drivers.values()) or set(pulls.values())
+        if not direct and unresolved:
+            self.gaps.append(f"{ref}.{pin} 驱动默认态或阻值未知 {sorted(unresolved)}")
             return
         if not levels:
             unknown = internal == "unknown"
@@ -200,24 +228,31 @@ class Circuit:
             level = levels.pop()
             actual = "on" if level == row["active"] else "off"
             if actual != row["safe_default"]:
-                self.report("EN_DEFAULT_STATE_UNSAFE", [ref]+[r for r in pulls if r != "internal"],
-                            "使能默认态与要求矛盾", "根据有效极性修正上电偏置", pin=pin,
+                hint = "下拉到 GND" if level == "high" else "上拉到允许的逻辑电源"
+                refs = [ref]+[r for r in pulls if r != "internal"]+[k.split(".")[0] for k in drivers]
+                self.report("EN_DEFAULT_STATE_UNSAFE", refs,
+                            "使能默认态与要求矛盾", f"核对直连与驱动状态，将 {ref}.{pin} {hint}", pin=pin,
                             enable_net=net, level=level, default=actual, safe_default=row["safe_default"],
-                            pulls=pulls, direct=sorted(aliases) if direct else [])
+                            active=row["active"], pulls=pulls, pull_targets=targets, drivers=drivers,
+                            direct=sorted(aliases) if direct else [])
 
     def afe(self, afe):
         if "photodiode" in afe:
             self.polarity(afe["photodiode"])
+        missing_clamps = defaultdict(list)
         for row in afe.get("clamps", []):
             ref = row["ref"]
             if "anode_net" not in row:
                 self.gaps.append(f"afe.clamps {ref} 缺少 anode_net")
             elif not self.spans(ref, row["anode_net"], row["cathode_net"]):
-                self.report("AFE_CLAMP_MISSING", [ref], "钳位器件缺装或跨接网络不符",
-                            "恢复指定两网间的钳位器件", expected=row, fitted=ref in self.fitted,
-                            actual_nets=sorted(self.nets(ref)))
+                missing_clamps[tuple(sorted((row["anode_net"], row["cathode_net"])))].append(ref)
             else:
                 self.polarity(row)
+        for pair, refs in missing_clamps.items():
+            self.report("AFE_CLAMP_MISSING", refs, "钳位器件缺装或跨接网络不符",
+                        f"在 {pair[0]} 与 {pair[1]} 之间恢复 {', '.join(refs)} 的装配和连接",
+                        expected_nets=pair, missing=refs, dnp=[r for r in refs if r not in self.fitted],
+                        actual_nets={r: sorted(self.nets(r)) for r in refs})
         if "tia" in afe:
             row = afe["tia"]
             op, fb = row["opamp"], row["feedback"]
@@ -231,7 +266,7 @@ class Circuit:
                     missing.append(op)
                 if missing or (fb.get("from_net", a), fb.get("to_net", b)) != (a, b):
                     self.report("AFE_TIA_FEEDBACK_MISSING", [op]+refs, "跨阻反馈支路不完整",
-                                "核对运放输出、反相端及反馈阻容的实装和连接",
+                                f"核对 {op} 的输出和反相端，将 {', '.join(refs)} 实装在 {a} 和 {b} 之间",
                                 missing=missing, expected=[a, b],
                                 actual={r: sorted(self.nets(r)) for r in [op]+refs})
         if "guard_ring" in afe:
@@ -247,7 +282,8 @@ class Circuit:
                 bad_copper, evidence = guard.inspect(self.project, layer, net, pads)
                 if bad_copper or ref not in self.fitted or actual != expected:
                     self.report("AFE_GUARD_RING_WRONG_NET", [ref], "保护环驱动或铜层网络不符",
-                                "核对驱动输出与受保护焊盘周边的环铜归属", expected_net=net,
+                                f"将 {ref}.{row['driver_pin']} 接回 {expected}，核对 {layer} 层环铜归属 {net}",
+                                extra_locations=evidence, expected_net=net,
                                 driver_pin=row["driver_pin"], driver_output_net=expected,
                                 actual_driver_net=actual, copper_layer=layer, copper=evidence,
                                 protected_net=row["protected_net"], protected_pads=pads)
@@ -300,34 +336,44 @@ class Circuit:
                         actual_stages=count, missing=missing, bypassed=bypassed, last_node=node,
                         shunt_nodes=sorted(shunts))
 
-    def gate_nodes(self, start, controlled):
+    def gate_nodes(self, start, controlled, inputs):
         # 只穿过信号路径中的实装逻辑器件与串联电阻，不能经共享电源/地绕回。
+        contacts = defaultdict(set)
+        for item in inputs:
+            if len(item["pins"]) == 2 and item["ref"] in self.fitted:
+                a, b = (self.net(item["ref"], p) for p in item["pins"])
+                contacts[a].add(b)
+                contacts[b].add(a)
         nodes, stack = {start}, [start]
         while stack:
             node = stack.pop()
+            peers = set(contacts[node])
             for pad in self.pcb.nets.get(node, []):
                 ref = pad["ref"]
                 if ref == controlled or ref not in self.fitted or not re.match(r"^(?:U|IC|Q|R|JP|SW|K|S|D)\w", ref, re.I):
                     continue
-                for peer in sorted(self.nets(ref) - nodes):
-                    if peer and self.roles.describe(peer)["role"] == "SIGNAL":
-                        nodes.add(peer)
-                        stack.append(peer)
+                peers.update(self.nets(ref))
+            for peer in peers - nodes:
+                if peer and self.roles.describe(peer)["role"] == "SIGNAL":
+                    nodes.add(peer)
+                    stack.append(peer)
         return nodes
 
     def lock(self, row):
         ref, pin, enable = row["controlled_ref"], row["enable_pin"], row["enable_net"]
         actual = self.net(ref, pin)
         refs, faults, path = [ref], [], []
+        forbidden_tie = None
         if ref not in self.fitted or actual != enable:
             faults.append(f"{ref}.{pin} 未实装或未接到 {enable}")
         for forbidden in row.get("forbid_enable_tie", []):
             path = self.graph.path(actual, forbidden)
             if path:
+                forbidden_tie = forbidden
                 refs.extend(path[1::2])
                 faults.append(f"使能脚直通 {forbidden}")
                 break
-        nodes = self.gate_nodes(enable, ref)
+        nodes = self.gate_nodes(enable, ref, row.get("required_inputs", []))
         inputs = {}
         for item in row.get("required_inputs", []):
             owner = item["ref"]
@@ -376,7 +422,8 @@ class Circuit:
         example = interlock.counterexample(row)
         if faults or example is not None:
             self.report("INTERLOCK_BYPASSED", refs, "联锁结构旁路或非授权状态仍允许开启",
-                        "恢复门控路径并确保故障、断线和复位时禁止开启", id=row["id"],
+                        f"将 {ref}.{pin} 接回 {enable} 并加入必要门控，确保故障、断线和复位时禁止开启",
+                        id=row["id"], forbidden_tie=forbidden_tie,
                         enable_pin=pin, enable_net=enable, actual_enable_net=actual,
                         counterexample=example, faults=faults, witness_path=path, inputs=inputs)
         self.bench.append(dict(id=row["id"], ref=ref, pin=pin, net=actual, expected=enable,

@@ -156,6 +156,9 @@ def _page(result, name, page, library):
             loc = dict(page=name, line=r.line_no, x=point[0], y=point[1]*_axis(page, r.body),
                        ref=ref, pin=num, name=pa.get("Pin Name"), type=pa.get("Pin Type"),
                        rotation=angle, length=p.get("length"), shape=p.get("pinShape"))
+            default = _text(attrs[key].get("Default State", pa.get("Default State"))).lower()
+            if default in {"high", "low"}:
+                loc["default_state"] = default
             pins.append((point, f"{ref}.{num}", no_connect, loc))
         if special:
             if not points:

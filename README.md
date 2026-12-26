@@ -110,6 +110,39 @@ sequence:
 
 `stackup`、`thermal`、`isolation_bands` 当前只校验配置，专项几何与物理场求解在 M2-B 实现，使用这些字段会标记覆盖缺口。
 
+#### 接插件与电路安全
+
+不传规则也会扫描实装接插件。`summary.connectors` 列出候选数、可比较的分组、混插配对数和反插检查数。声明 `footprint_group` 可将不同库封装归到同一机械组，`compatible: [J2]` 仅豁免与 J2 的电压冲突。旋转后每个电气脚须在 1 mil 内恰好匹配一个对偶脚。仅凭名称推断的电压冲突或反插风险报 WARN。
+
+以下片段可并入已有的 `schema_version: 1` 规则文件。位号、引脚和网络都需在选中板上存在。
+
+```yaml
+connectors:
+  - ref: J1
+    reversible: true
+    pins:
+      - {pin: J1.1, net: VIN, role: power, voltage_v: 5}
+      - {pin: J1.2, net: GND, role: ground}
+enable_pins:
+  - {ref: U1, pin: "3", active: high, safe_default: off, internal_pull: none}
+interlocks:
+  - id: output
+    controlled_ref: U1
+    enable_pin: "3"
+    enable_net: EN
+    enable_active: high
+    forbid_enable_tie: [VIN]
+    required_inputs:
+      - {id: door_ok, ref: J2, pins: [1, 2], safe_state: true, fault_state: false}
+      - {id: armed, ref: U2, pin: 4, safe_state: high, fault_state: low}
+    boolean_expr: "door_ok AND armed"
+```
+
+- `summary.circuit_safety` 汇总声明和发现数。LED 串联电阻取自实装器件，电流按声明供电上限和正向压降估算。驱动器件的输入脚不作输出。EN 默认态可取符号或实例引脚的 `Default State`（`high` / `low`）。无法判断的阻值、极性脚和驱动默认态列入 `coverage.gaps`。
+- 保护环检查驱动脚、指定层的铜对象和焊盘附近可解析的直线闭环。报告保留铜对象行号、轮廓坐标和受保护焊盘。弧线、复杂覆铜的实际填充连通性及围合率仍需复核。
+- 联锁表达式支持括号、`NOT`、`AND`、`OR` 和三值常量，最多 10 个输入、128 个词元。表达式的 TRUE 表示允许开启。可用 `truth_table` 逐行给出所有输入及布尔值 `allow`。工具检查静态路径和所声明的逻辑，不能从 IC 外部接线还原内部逻辑。
+- 同板多条联锁合并提示一次实测，测点记录在 `coverage.bench_tests`。仅有动态 WARN 且静态覆盖完整时，默认和 `--require-coverage` 均返回 0，`--strict` 返回 1。
+
 ### 对账口径
 
 - 每个 `DOCHEAD` 开启独立文档。仅统计 `SCH_PAGE` 和 `PCB` 的放置实例。空 body 表示删除。实例 `ATTR` 按 `parentId` 关联，非空值优先于 `COMPONENT.attrs` 和 `DEVICE.META.attributes`。SCH 与 PCB 按 UUID 和可解析的封装标题核对。提供 CPL 后另从 PCB 的封装库提取局部焊盘中心。

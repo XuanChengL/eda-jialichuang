@@ -86,16 +86,26 @@ def evaluate(node, values):
 
 
 def counterexample(rule):
-    inputs = rule.get("required_inputs", [])
+    safe = {item["id"]: state(item["safe_state"]) for item in rule.get("required_inputs", [])}
+
+    def witness(vector):
+        if not vector:
+            return {"unconditional": True}
+        return {k: "UNKNOWN" if v is None else str(v).upper() for k, v in vector.items()}
+
     if "boolean_expr" in rule:
-        safe = {item["id"]: state(item["safe_state"]) for item in inputs}
         tree = parse(rule["boolean_expr"], safe)
         choices = [(value, not value, None) for value in safe.values()]
         for values in product(*choices):
             vector = dict(zip(safe, values))
-            if vector != safe and evaluate(tree, vector) is True:
-                return {k: "UNKNOWN" if v is None else str(v).upper() for k, v in vector.items()}
+            if (not safe or vector != safe) and evaluate(tree, vector) is True:
+                return witness(vector)
     for row in rule.get("truth_table", []):
+        if "allow" in row:
+            vector = {k: state(row[k]) for k in safe}
+            if row["allow"] and (not safe or vector != safe):
+                return witness(vector)
+            continue
         permitted = row["gate"] == ("closed" if rule.get("contact_closed_means", "allow") == "allow" else "open")
         if not permitted and (row["switch_state"] == "on" or row["enable_level"] == rule["enable_active"]):
             return row
