@@ -30,7 +30,7 @@ class Document:
 _KEEP = {
     "SYMBOL": {"META", "PART"},
     "DEVICE": {"META"},
-    "FOOTPRINT": {"META"},
+    "FOOTPRINT": {"META", "PAD"},
     "SCH_PAGE": {"META", "COMPONENT", "ATTR"},
     "PCB": {"META", "COMPONENT", "ATTR", "NET", "PAD_NET", "PAD"},
 }
@@ -96,6 +96,15 @@ class Placement:
     source: Source
 
 
+@dataclass(frozen=True)
+class Pad:
+    id: str
+    num: str
+    center_x: float | None
+    center_y: float | None
+    layer_id: str
+
+
 @dataclass
 class Project:
     sch: dict[str, list[Placement]] = field(default_factory=dict)
@@ -107,6 +116,11 @@ class Project:
     nets: int = 0
     pad_nets: int = 0
     standalone_pads: int = 0
+    # 文件内 UUID 才有意义。保留全部同号焊盘，不能任选一个作为一脚。
+    footprint_pads: dict[tuple[str, str], tuple[Pad, ...]] = field(default_factory=dict)
+
+    def pads_for(self, part: Placement) -> tuple[Pad, ...]:
+        return self.footprint_pads.get((part.source.file, part.footprint_id), ())
 
 
 def _text(value) -> str:
@@ -198,6 +212,14 @@ def extract_project(root: Path) -> Project:
         docs = list(iter_documents(path))
         library = {(d.kind, d.uuid): d for d in docs if d.uuid and
                    d.kind in {"SYMBOL", "DEVICE", "FOOTPRINT"}}
+        relative = path.relative_to(root).as_posix()
+        for (kind, uuid), fp in library.items():
+            if kind == "FOOTPRINT" and path.suffix == ".epcb2":
+                project.footprint_pads[relative, uuid] = tuple(
+                    Pad(_text(r.header.get("id")), _text(r.body.get("num")),
+                        r.body.get("centerX"), r.body.get("centerY"), _text(r.body.get("layerId")))
+                    for r in fp.records("PAD")
+                )
         for doc in docs:
             if doc.kind not in {"SCH_PAGE", "PCB"}:
                 continue
@@ -219,7 +241,7 @@ def extract_project(root: Path) -> Project:
                 ident = str(r.header["id"])
                 layer = _text(b.get("layerId"))
                 source = Source(
-                    path.relative_to(root).as_posix(), page, r.line_no, ident,
+                    relative, page, r.line_no, ident,
                     b.get("x"), b.get("y"), b.get("angle" if pcb else "rotation"),
                     {"1": "TOP", "2": "BOTTOM"}.get(layer, layer or "UNKNOWN") if pcb else "",
                     _text(b.get("partId")),
