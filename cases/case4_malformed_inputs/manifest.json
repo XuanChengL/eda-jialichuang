@@ -2369,19 +2369,56 @@
       "group": "E",
       "title": "未知子命令",
       "ops": [],
-      "argv": [
-        "unknown-board-command"
-      ],
-      "expect": {
-        "exit_code": 2,
-        "stderr_not_contains": [
-          "Traceback"
-        ],
-        "stderr_contains": [
-          "unknown-board-command",
-          "usage:"
-        ]
-      }
+      "cmd": [
+        {
+          "argv": [
+            "unknown-board-command",
+            "--json"
+          ],
+          "expect": {
+            "exit_code": 2,
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "schema": "eprj3-signoff/error@1",
+            "status": "ERROR",
+            "error_code": "E_USAGE",
+            "message_contains": "未知子命令 unknown-board-command",
+            "stdout_json_pointer_ok": [
+              "/schema",
+              "/ok",
+              "/error/code",
+              "/error/message",
+              "/code",
+              "/message",
+              "/status"
+            ],
+            "stdout_json_equals": {
+              "/ok": false,
+              "/error/code": "E_USAGE"
+            },
+            "stderr_contains": [
+              "unknown-board-command",
+              "usage:"
+            ]
+          }
+        },
+        {
+          "argv": [
+            "unknown-board-command"
+          ],
+          "expect": {
+            "exit_code": 2,
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "stderr_contains": [
+              "unknown-board-command",
+              "usage:"
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "E02",
@@ -2582,10 +2619,17 @@
         "message_contains": "找不到规则文件 no-such-file.yaml",
         "stdout_json_pointer_ok": [
           "/schema",
+          "/ok",
+          "/error/code",
+          "/error/message",
           "/code",
           "/message",
           "/status"
-        ]
+        ],
+        "stdout_json_equals": {
+          "/ok": false,
+          "/error/code": "E_USAGE"
+        }
       }
     },
     {

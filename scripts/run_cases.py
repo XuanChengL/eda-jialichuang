@@ -286,13 +286,12 @@ def evaluate(proc, args, expected, malformed=False):
             errors.append(f"stdout JSON 值不符 {pointer}")
     if malformed and "--json" in args and proc.returncode in (2, 3):
         nested = data.get("error")
-        if nested is not None:
-            if not isinstance(nested, dict) or data.get("ok") is not False or not nested.get("code"):
-                errors.append("嵌套错误包缺少 ok=false 或 error.code")
-            elif "code" in data and data["code"] != nested["code"]:
-                errors.append("错误码不一致")
-            else:
-                data = {**nested, **data}
+        if not isinstance(nested, dict) or data.get("ok") is not False or not nested.get("code"):
+            errors.append("嵌套错误包缺少 ok=false 或 error.code")
+        elif "code" in data and data["code"] != nested["code"]:
+            errors.append("错误码不一致")
+        else:
+            data = {**nested, **data}
         if (data.get("schema") != "eprj3-signoff/error@1" or data.get("status", "ERROR") != "ERROR"
                 or not isinstance(data.get("code"), str) or not data["code"].strip()
                 or not isinstance(data.get("message"), str) or not data["message"].strip()):

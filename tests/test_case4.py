@@ -44,8 +44,39 @@ class Case4ManifestTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 3, proc.stderr)
             payload = json.loads(proc.stdout)
             self.assertEqual(payload["schema"], "eprj3-signoff/error@1")
+            self.assertIs(payload["ok"], False)
             self.assertEqual(payload["code"], "E_ENCODING")
+            self.assertEqual(payload["error"]["code"], "E_ENCODING")
             self.assertNotIn("Traceback", proc.stderr)
+
+    def test_unknown_subcommand_and_json_error_envelope(self):
+        env = dict(os.environ, PYTHONUTF8="1", PYTHONPATH=str(ROOT / "src"))
+        for argv in (["unknown-board-command", "--json"], ["--json", "unknown-board-command"]):
+            proc = subprocess.run(
+                [sys.executable, "-m", "eprj3_signoff.cli", *argv],
+                cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=30,
+            )
+            self.assertEqual(proc.returncode, 2, proc.stderr)
+            payload = json.loads(proc.stdout)
+            self.assertEqual(payload["schema"], "eprj3-signoff/error@1")
+            self.assertIs(payload["ok"], False)
+            self.assertEqual(payload["status"], "ERROR")
+            self.assertEqual(payload["code"], "E_USAGE")
+            self.assertEqual(payload["error"]["code"], "E_USAGE")
+            self.assertIn("unknown-board-command", payload["message"])
+            self.assertEqual(payload["error"]["message"], payload["message"])
+            self.assertNotIn("Traceback", proc.stderr)
+
+        plain = subprocess.run(
+            [sys.executable, "-m", "eprj3_signoff.cli", "unknown-board-command"],
+            cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=30,
+        )
+        self.assertEqual(plain.returncode, 2)
+        self.assertEqual(plain.stdout.strip(), "")
+        self.assertIn("unknown-board-command", plain.stderr)
+        self.assertNotIn("Traceback", plain.stderr)
 
 
 if __name__ == "__main__":

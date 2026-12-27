@@ -90,7 +90,7 @@ python scripts/run_cases.py --help
 | D03 | 单层声明解压体积 200 MiB | exit 3 / E_PARSE |
 | D04 | 净铜为空、无图元、仅有坐标格式三种 GTL | (1) exit 1 / GERBER_LVS_OPEN:ERROR / E2 W0；(2) exit 3 / E_PARSE；(3) exit 3 / E_PARSE |
 | D05 | Excellon 未声明 METRIC 或 INCH | exit 3 / E_PARSE |
-| E01 | 未知子命令 | exit 2 |
+| E01 | 未知子命令 | (1) exit 2 / E_USAGE；(2) exit 2 |
 | E02 | 未知参数 | exit 2 / E_USAGE |
 | E03 | 输出目录在输入工程内 | exit 2 / E_OUTPUT |
 | E04 | 输出目标已是普通文件 | exit 2 / E_OUTPUT |
@@ -105,12 +105,12 @@ python scripts/run_cases.py --help
 
 - **A14 UTF-16 源**：`inspect` 捕获 `UnicodeDecodeError`，返回 exit 3 / `E_ENCODING`（本单对 `src/eprj3_signoff/cli.py` 的最小健壮性修复：仅捕获非 UTF-8 源文件，不改规则语义）；`check` 在解码阶段返回 exit 3 / `E_PARSE`，无 Traceback。两项均按实测冻结在 manifest。
 - **D04 空铜层**：`fat.zip`（GTL 仅含 `%FSLA…` + 焊盘坐标但无图元）走 `GERBER_LVS_OPEN`（exit 1，2 opens、0 anchored pads）；`empty.zip` 与 `header.zip` 因缺有效图元/缺 `M02` 返回 exit 3 / `E_PARSE`（规格允许 D04 族按实现报错，未放宽引擎）。
-- **E07**：错误 JSON 统一为 `{"schema":"eprj3-signoff/error@1","status":"ERROR","code":...,"message":...}`，`stdout_json_pointer_ok` 校验 `/schema`、`/code`、`/message`、`/status`；非 `--json` 模式仍输出人类可读 stderr。
+- **E01 / E07**：CLI 参数错误（含未知子命令 `--json`）与解析错误在 `--json` 下统一输出向后兼容错误包 `{"schema":"eprj3-signoff/error@1","ok":false,"status":"ERROR","code":...,"message":...,"error":{"code":...,"message":...}}`（保留原有顶层字段与退出码，同时满足 `ok:false` 与 `error.code` 嵌套断言，并由 `run_cases.py` 对 A–E 全部 `--json` 错误条目统一校验）；非 `--json` 模式仍输出人类可读 stderr。
 
 ## 关键文件
 
 - 夹具物化：`cases/_lib/malformed.py`（`apply` 等 ZIP/XLSX 畸形样本生成，安全地只生成头部与声明体积，不实际解压 200 MB）
 - 驱动：`scripts/run_cases.py`（Case 4 分段、`cmd[]`、只读目录 `E_OUTPUT`、退出码与 Traceback 断言）
 - 新增单测：`tests/test_case4.py`（manifest 58 条 ID 互不重复且分组数正确 + `inspect` 非 UTF-8 返回 `E_ENCODING`）
-- 本次实测同时补齐 `cases/_lib/malformed.py` 与 `scripts/run_cases.py` 的 Case 4 支持；`src/eprj3_signoff/cli.py` 仅增加 `UnicodeDecodeError → E_ENCODING` 两处映射。
+- 本次实测同时补齐 `cases/_lib/malformed.py` 与 `scripts/run_cases.py` 的 Case 4 支持；`src/eprj3_signoff/cli.py` 增加 `UnicodeDecodeError → E_ENCODING` 映射以及 `--json` 错误包向后兼容补齐（`ok: false`、`error.code` 与未知子命令 `E_USAGE`）。
 

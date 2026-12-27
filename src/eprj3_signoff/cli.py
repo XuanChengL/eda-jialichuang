@@ -24,19 +24,24 @@ def _error(args: argparse.Namespace, code: int, error_code: str, message: str) -
     prefix = "解析错误" if code == 3 else "错误"
     print(f"{prefix}：{message}", file=sys.stderr)
     if getattr(args, "json", False):
-        payload = {
-            "schema": "eprj3-signoff/error@1",
-            "status": "ERROR",
+        detail: dict[str, object] = {
             "code": error_code,
             "message": message,
         }
         match = re.match(r"^(.+):(\d+):(\d+):\s*(.*)$", message)
         if match:
-            payload.update(file=match[1], line=int(match[2]), column=int(match[3]))
+            detail.update(file=match[1], line=int(match[2]), column=int(match[3]))
         else:
             match2 = re.match(r"^(.+):(\d+):\s*(.*)$", message)
             if match2:
-                payload.update(file=match2[1], line=int(match2[2]), column=1)
+                detail.update(file=match2[1], line=int(match2[2]), column=1)
+        payload = {
+            "schema": "eprj3-signoff/error@1",
+            "ok": False,
+            "status": "ERROR",
+            **detail,
+            "error": dict(detail),
+        }
         print(json.dumps(payload, ensure_ascii=False))
     return code
 
@@ -331,14 +336,29 @@ def main(argv: list[str] | None = None) -> int:
     try:
         args = build_parser().parse_args(argv)
     except SystemExit as exc:
-        if exc.code == 2 and argv and argv[0] in ("check", "fix-plan", "deliver") and "--json" in argv:
-            return _error(argparse.Namespace(json=True), 2, "E_USAGE", f"{argv[0]} 参数错误，请查看 --help")
+        if exc.code == 2 and "--json" in argv:
+            known = ("inspect", "reconcile", "check", "fix-plan", "deliver", "mcp")
+            lead = [a for a in argv if a != "--json"]
+            if lead and lead[0] in known:
+                msg = f"{lead[0]} 参数错误，请查看 --help"
+            elif lead and not lead[0].startswith("-"):
+                msg = f"未知子命令 {lead[0]}，请查看 --help"
+            else:
+                msg = "命令行参数错误，请查看 --help"
+            return _error(argparse.Namespace(json=True), 2, "E_USAGE", msg)
         raise
     try:
         return int(args.func(args))
     except Exception as exc:
-        error = {"schema": "eprj3-signoff/error@1", "status": "ERROR",
-                 "code": "E_INTERNAL", "type": type(exc).__name__}
+        kind = type(exc).__name__
+        error = {
+            "schema": "eprj3-signoff/error@1",
+            "ok": False,
+            "status": "ERROR",
+            "code": "E_INTERNAL",
+            "type": kind,
+            "error": {"code": "E_INTERNAL", "type": kind},
+        }
         print(json.dumps(error), file=sys.stdout if args.json else sys.stderr)
         return 5
 
