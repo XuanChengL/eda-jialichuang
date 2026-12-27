@@ -27,7 +27,7 @@
 | M2-B1 已实现 | Gerber 与 Excellon 实铜反向 LVS、过孔互校、隔离带、绕槽爬电、钢网与底层丝印检查 |
 | M2-B2 已实现 | 2D 有限体积 IR-Drop/热点温升与跨分割回流（非 3D FEM/CFD） |
 | M3 已实现 | `fix-plan`、离线手焊定位 HTML、分级上电 SOP、MCU 引脚 C99 头文件、六件套交付、纯标准库 MCP 服务和 Agent Skill |
-| M4 进行中 | 四个公开案例与 compat 兼容基准、确定性变体生成、`scripts/run_cases.py` 一键复跑、多厂商实测 |
+| M4 案例已入库 | 四个公开案例（48+12+18 变体 + 58 条畸形输入夹具）与 compat 兼容基准、确定性物化、`scripts/run_cases.py` 一键复跑；`--case all` 覆盖 69/69 规则 PASS；正式多厂商实测 0 家（待 API 凭据） |
 
 ## 安装
 
@@ -288,7 +288,7 @@ eprj3-signoff mcp --root .
 ## 规则清单与多厂商实测
 
 - 全部 **69 条**冻结 `rule_id`（另有 3 条审计 WARN）的级别、默认置信度、简述与来源模块见 [docs/RULES.md](docs/RULES.md)；`scripts/check_readme.py` 会核对文档、源码与守门常量三者一致。
-- 多厂商 Agent 兼容实测（统一协议：最多 3 次工具调用、`< 3200` tokens、`temperature=0`）的原始记录、失败与 `NOT_RUN` 原因见 [多厂商实测汇总](evals/compat/SUMMARY.md)。当前模板已入库，正式实测进行中，不会用未跑数据填充。
+- 多厂商 Agent 兼容实测（统一协议：最多 3 次工具调用、`< 3200` tokens、`temperature=0`）的原始记录、失败与 `NOT_RUN` 原因见 [多厂商实测汇总](evals/compat/SUMMARY.md)。当前基准（`cases/compat_bench/`）、固定提示词与离线评测器 [`evals/compat/evaluate.py`](evals/compat/evaluate.py) 已入库，**正式厂商实测 0 家（待可用 API 凭据）**，不会用未跑数据或本地夹具冒充真实记录。
 
 ## 测试
 
@@ -296,7 +296,7 @@ eprj3-signoff mcp --root .
 python -m unittest discover -s tests -v
 ```
 
-测试案例的规划见 [cases/README.md](cases/README.md)。
+测试案例见 [cases/README.md](cases/README.md)：`case1_555_typec_lamp`、`case2_afe_tia_2layer`、`case3_mcu_iso_4layer`、`case4_malformed_inputs` 与 `compat_bench`，均可用 `python scripts/run_cases.py --case all` 只读复跑。
 
 ## 目录
 
