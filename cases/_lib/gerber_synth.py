@@ -5,7 +5,7 @@
 - 钢网层：顶层/底层非镀通孔 SMD 焊盘（GTP/GBP）
 - 外形层：由铜几何包围盒外扩 2 mm 生成的矩形 GKO
 - 钻孔：VIA 记录生成金属化圆孔 DRL（十进制坐标，METRIC）
-- 丝印/阻焊/字符层暂不合成（TODO：STRING 丝印、PTH 焊盘孔与 G85 槽孔、铺铜 POURED）
+- 底层丝印：以简化单线字形合成居中的 STRING（GBO）
 
 已实现部分可供 ``casegen`` 的 ``regen_gerber`` 与 ``shrink_paste(ref/pin)`` 使用；
 未实现部分在模块注释留 TODO，不影响现有最小闭环。
@@ -19,11 +19,10 @@ from pathlib import Path
 from . import ziputil
 
 MIL = 0.0254
-TOP_LAYER_IDS = {"1"}
 BOTTOM_LAYER_IDS = {"2"}
 MULTI_LAYER_IDS = {"12"}
 
-# TODO(gerber_synth): 丝印 STRING 矢量、PTH 焊盘孔/槽孔（G85）、POURED 填充、圆弧 ARC /
+# TODO(gerber_synth): PTH 焊盘孔/槽孔（G85）、POURED 填充、圆弧 ARC /
 #                     多边形 POLY 铜皮，以及顶/底层阻焊层（GTS/GBS）。
 
 
@@ -158,9 +157,10 @@ def _rotate(x: float, y: float, angle_deg: float) -> tuple[float, float]:
     return c * x - s * y, s * x + c * y
 
 
-def _pads_for_pcb(pcb_path: Path) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
+def _pads_for_pcb(pcb_path: Path, docs: list[dict] | None = None) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
     """返回 (pads, lines, vias, standalone_pads) 最小模型。"""
-    docs = _load_docs(pcb_path)
+    if docs is None:
+        docs = _load_docs(pcb_path)
     footprints = {doc["uuid"]: doc for doc in docs if doc["docType"] == "FOOTPRINT" and doc["uuid"]}
     pcbs = [doc for doc in docs if doc["docType"] == "PCB"]
     if not pcbs:
@@ -207,12 +207,9 @@ def _pads_for_pcb(pcb_path: Path) -> tuple[list[dict], list[dict], list[dict], l
             pad_layer_id = str(pad_body.get("layerId", "1"))
             if pad_layer_id in MULTI_LAYER_IDS:
                 layer = "MULTI"
-            elif pad_layer_id in BOTTOM_LAYER_IDS:
-                layer = "BOTTOM"
-            elif pad_layer_id in TOP_LAYER_IDS:
-                layer = "TOP"
             else:
-                layer = "TOP" if not bottom else "BOTTOM"
+                # PAD layers are local to the footprint. Flipping a placement swaps both sides.
+                layer = "BOTTOM" if (pad_layer_id in BOTTOM_LAYER_IDS) != bottom else "TOP"
             shape, w_mm, h_mm = _pad_dims_mm(pad_body)
             num = str(pad_body.get("num", ""))
             pad_id = str(pad_header.get("id", ""))
@@ -374,10 +371,48 @@ def _render_drill(holes: list[dict]) -> bytes:
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 
+# Independent plotter glyphs on an 8-unit grid. Unknown characters occupy one box.
+_GLYPHS = {
+    "P": "00086887856404", "C": "8768280701266081", "B": "00086887766404 6483816000",
+    "R": "00086887856404 4480", "E": "88080080 0464", "V": "084088",
+    "1": "064840", "2": "0728688785040080", "J": "887872502001", "3": "072868878554 548381602001",
+}
+
+
+def _bottom_silk(pcb: dict) -> list[dict]:
+    draws = []
+    for (kind, _), (_, body) in pcb["rows"].items():
+        if kind != "STRING" or str(body.get("layerId")) != "4":
+            continue
+        if body.get("origin", "CENTER_MIDDLE") != "CENTER_MIDDLE":
+            raise ValueError("GBO 合成仅支持 CENTER_MIDDLE 文字")
+        text = body["text"]
+        height = body["fontSize"] * MIL
+        width = body["strokeWidth"] * MIL
+        sign = -1 if body.get("mirror") else 1
+        for i, char in enumerate(text):
+            if char.isspace():
+                continue
+            offset = (i - (len(text) - 1) / 2) * .92
+            for stroke in _GLYPHS.get(char, "0008888000").split():
+                previous = None
+                for x, y in zip(stroke[::2], stroke[1::2]):
+                    dx = sign * height * (offset + .68 * (int(x) / 8 - .5))
+                    dy = height * (int(y) / 8 - .5)
+                    u, v = _rotate(dx, dy, -body.get("angle", 0))
+                    point = body["x"] * MIL + u, body["y"] * MIL + v
+                    if previous:
+                        draws.append(dict(x1=previous[0], y1=previous[1],
+                                          x2=point[0], y2=point[1], width=width))
+                    previous = point
+    return draws
+
+
 def synthesize(pcb_path: str | Path) -> dict[str, bytes]:
     """从 .epcb2 生成 Gerber/Excellon 条目字典（名称 → bytes）。"""
     pcb = Path(pcb_path)
-    pads, lines, vias, standalone = _pads_for_pcb(pcb)
+    docs = _load_docs(pcb)
+    pads, lines, vias, standalone = _pads_for_pcb(pcb, docs)
     stem = pcb.stem or "board"
 
     def is_smd(pad: dict) -> bool:
@@ -396,6 +431,9 @@ def synthesize(pcb_path: str | Path) -> dict[str, bytes]:
     bottom_draws = [ln for ln in lines if ln["layerId"] == 2]
 
     entries: dict[str, bytes] = {}
+    silk = _bottom_silk(next(d for d in docs if d["docType"] == "PCB"))
+    if silk:
+        entries[f"{stem}.GBO"] = _render_gerber([], silk)
     if top_flashes or top_draws:
         entries[f"{stem}.GTL"] = _render_gerber(top_flashes, top_draws)
     if bottom_flashes or bottom_draws:

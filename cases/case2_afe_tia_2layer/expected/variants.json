@@ -1,0 +1,994 @@
+{
+  "variants": [
+    {
+      "id": "A01",
+      "title": "PD1 反接",
+      "group": "A",
+      "ops": [
+        {
+          "op": "set_pad_net",
+          "file": "pcb",
+          "ref": "PD1",
+          "pin": "1",
+          "net": "VCC_ANA"
+        },
+        {
+          "op": "set_pad_net",
+          "file": "pcb",
+          "ref": "PD1",
+          "pin": "2",
+          "net": "IN_N"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "POLARITY_REVERSED:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "POLARITY_REVERSED": {
+            "actual_anode_net": "VCC_ANA",
+            "actual_cathode_net": "IN_N"
+          }
+        },
+        "forbid_rules": [
+          "DNP_MISMATCH"
+        ],
+        "counts": {
+          "errors": 3,
+          "warnings": 0
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "A02",
+      "title": "保护环并入地网",
+      "group": "A",
+      "ops": [
+        {
+          "op": "set_pad_net",
+          "file": "pcb",
+          "ref": "U3",
+          "pin": "1",
+          "net": "GND"
+        },
+        {
+          "op": "set_pad_net",
+          "file": "pcb",
+          "ref": "U3",
+          "pin": "4",
+          "net": "GND"
+        },
+        {
+          "op": "drop_record",
+          "file": "pcb",
+          "kind": "LINE",
+          "pred": {
+            "netName": "GUARD"
+          }
+        },
+        {
+          "op": "add_line",
+          "file": "pcb",
+          "layer": 1,
+          "net": "GND",
+          "width_mm": 0.3,
+          "points": [
+            [
+              15,
+              11
+            ],
+            [
+              25,
+              11
+            ],
+            [
+              25,
+              13.3
+            ],
+            [
+              15,
+              13.3
+            ],
+            [
+              15,
+              11
+            ]
+          ]
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "AFE_GUARD_RING_WRONG_NET:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "AFE_GUARD_RING_WRONG_NET": {
+            "actual_driver_net": "GND",
+            "expected_net": "GUARD",
+            "copper_layer": "TOP"
+          }
+        },
+        "forbid_rules": [
+          "DNP_MISMATCH"
+        ],
+        "counts": {
+          "errors": 3,
+          "warnings": 0
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "A03",
+      "title": "移除 D1 钳位",
+      "group": "A",
+      "ops": [
+        {
+          "op": "attr",
+          "file": "sch",
+          "ref": "D1",
+          "set": {
+            "DNP": true
+          }
+        },
+        {
+          "op": "attr",
+          "file": "pcb",
+          "ref": "D1",
+          "set": {
+            "DNP": true
+          }
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "AFE_CLAMP_MISSING:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "AFE_CLAMP_MISSING": {
+            "missing": [
+              "D1"
+            ]
+          }
+        },
+        "forbid_rules": [
+          "DNP_MISMATCH"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "A04",
+      "title": "缺少 Cf 反馈电容",
+      "group": "A",
+      "ops": [
+        {
+          "op": "attr",
+          "file": "sch",
+          "ref": "Cf",
+          "set": {
+            "DNP": true
+          }
+        },
+        {
+          "op": "attr",
+          "file": "pcb",
+          "ref": "Cf",
+          "set": {
+            "DNP": true
+          }
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "AFE_TIA_FEEDBACK_MISSING:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "AFE_TIA_FEEDBACK_MISSING": {
+            "missing": [
+              "Cf"
+            ]
+          }
+        },
+        "forbid_rules": [
+          "DNP_MISMATCH"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "A05",
+      "title": "移除第二级滤波电容 C4",
+      "group": "A",
+      "ops": [
+        {
+          "op": "attr",
+          "file": "sch",
+          "ref": "C4",
+          "set": {
+            "DNP": true
+          }
+        },
+        {
+          "op": "attr",
+          "file": "pcb",
+          "ref": "C4",
+          "set": {
+            "DNP": true
+          }
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "AFE_RC_STAGE_COUNT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "AFE_RC_STAGE_COUNT": {
+            "actual_stages": 1,
+            "expected_stages": 2
+          }
+        },
+        "forbid_rules": [
+          "DNP_MISMATCH"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "P01",
+      "title": "R2 零欧短接参考与模拟地",
+      "group": "P",
+      "ops": [
+        {
+          "op": "attr",
+          "file": "sch",
+          "ref": "R2",
+          "set": {
+            "Value": "0R"
+          }
+        },
+        {
+          "op": "attr",
+          "file": "pcb",
+          "ref": "R2",
+          "set": {
+            "Value": "0R"
+          }
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "POWER_VREF_VDDA_SHORT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "POWER_VREF_VDDA_SHORT": {
+            "witness_path": [
+              "VREF_1V65",
+              "R2",
+              "AGND"
+            ]
+          }
+        },
+        "forbid_rules": [
+          "DNP_MISMATCH"
+        ],
+        "counts": {
+          "errors": 2,
+          "warnings": 0
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "K01",
+      "title": "TP5 远端取样并共用窄回流线",
+      "group": "K",
+      "ops": [
+        {
+          "op": "move_pad",
+          "file": "pcb",
+          "ref": "TP5",
+          "delta_mm": [
+            12,
+            -8
+          ]
+        },
+        {
+          "op": "drop_record",
+          "file": "pcb",
+          "kind": "POURED",
+          "pred": {
+            "netName": "AGND"
+          }
+        },
+        {
+          "op": "drop_record",
+          "file": "pcb",
+          "kind": "POUR",
+          "pred": {
+            "netName": "AGND"
+          }
+        },
+        {
+          "op": "drop_record",
+          "file": "pcb",
+          "kind": "LINE",
+          "pred": {
+            "netName": "AGND",
+            "width": 43.30709
+          }
+        },
+        {
+          "op": "drop_record",
+          "file": "pcb",
+          "kind": "LINE",
+          "pred": {
+            "netName": "AGND",
+            "startX": 846.45669
+          }
+        },
+        {
+          "op": "add_line",
+          "file": "pcb",
+          "layer": 1,
+          "net": "AGND",
+          "width_mm": 0.15,
+          "points": [
+            [
+              8,
+              26
+            ],
+            [
+              8,
+              27.75
+            ],
+            [
+              21.5,
+              27.75
+            ],
+            [
+              21.5,
+              18
+            ]
+          ]
+        },
+        {
+          "op": "regen_gerber"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "KELVIN_SENSE_ERROR:ERROR:INFERRED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "KELVIN_SENSE_ERROR": {
+            "resistor": "R_SH",
+            "error_mv": 0.8125501553880978,
+            "limit_mv": 0.3
+          }
+        },
+        "forbid_rules": [
+          "DNP_MISMATCH"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "G01",
+      "title": "缩小 R4 一脚钢网开口",
+      "group": "G",
+      "ops": [
+        {
+          "op": "gerber_op",
+          "action": "shrink_paste",
+          "layer": "GBP",
+          "ref": "R4",
+          "pin": "1",
+          "w": 0.2,
+          "h": 0.2
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "must_rules": [
+          "STENCIL_AREA_RATIO_LOW:WARN:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "STENCIL_AREA_RATIO_LOW": {
+            "layer": 2,
+            "area_ratio": 0.4166666666666667,
+            "minimum": 0.66
+          }
+        },
+        "forbid_rules": [
+          "DNP_MISMATCH"
+        ],
+        "counts": {
+          "errors": 0,
+          "warnings": 1
+        },
+        "coverage_complete": true
+      },
+      "cmd": [
+        {
+          "name": "normal",
+          "argv": [
+            "check",
+            "{proj}",
+            "--rules",
+            "{rules}",
+            "--json",
+            "--compact",
+            "--gerber",
+            "{gerber}"
+          ],
+          "expect": {
+            "exit_code": 0,
+            "must_rules": [
+              "STENCIL_AREA_RATIO_LOW:WARN:CONFIRMED"
+            ],
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "evidence_contains": {
+              "STENCIL_AREA_RATIO_LOW": {
+                "layer": 2,
+                "area_ratio": 0.4166666666666667,
+                "minimum": 0.66
+              }
+            },
+            "forbid_rules": [
+              "DNP_MISMATCH"
+            ],
+            "counts": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "coverage_complete": true
+          }
+        },
+        {
+          "name": "strict",
+          "argv": [
+            "check",
+            "{proj}",
+            "--rules",
+            "{rules}",
+            "--json",
+            "--compact",
+            "--gerber",
+            "{gerber}",
+            "--strict"
+          ],
+          "expect": {
+            "exit_code": 1,
+            "must_rules": [
+              "STENCIL_AREA_RATIO_LOW:WARN:CONFIRMED"
+            ],
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "evidence_contains": {
+              "STENCIL_AREA_RATIO_LOW": {
+                "layer": 2,
+                "area_ratio": 0.4166666666666667,
+                "minimum": 0.66
+              }
+            },
+            "forbid_rules": [
+              "DNP_MISMATCH"
+            ],
+            "counts": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "coverage_complete": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "G02",
+      "title": "反转底层光绘文字",
+      "group": "G",
+      "ops": [
+        {
+          "op": "gerber_op",
+          "action": "unmirror_gbo"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "SILK_EXPORT_ORIENTATION_MISMATCH:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "SILK_EXPORT_ORIENTATION_MISMATCH": {
+            "text": "PCB REV12"
+          }
+        },
+        "forbid_rules": [
+          "DNP_MISMATCH"
+        ],
+        "counts": {
+          "errors": 2,
+          "warnings": 0
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "G03",
+      "title": "源文件混用镜像标志",
+      "group": "G",
+      "ops": [
+        {
+          "op": "dup_string",
+          "file": "pcb",
+          "layer": 4,
+          "text": "PCB REV12",
+          "mirror": false
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "must_rules": [
+          "SILK_SOURCE_MIRROR_SUSPECT:WARN:INFERRED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "forbid_rules": [
+          "DNP_MISMATCH"
+        ],
+        "counts": {
+          "errors": 0,
+          "warnings": 1
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "G04",
+      "title": "缺底层丝印光绘的对照",
+      "group": "G",
+      "ops": [
+        {
+          "op": "gerber_op",
+          "action": "drop_layer",
+          "layer": "GBO"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "status": "PASS",
+        "counts": {
+          "errors": 0,
+          "warnings": 0,
+          "manufacturing": {
+            "drill": {
+              "features": 4,
+              "round_holes": 4,
+              "slots": 0,
+              "vias": 4,
+              "matched_vias": 4,
+              "extra": 0,
+              "mismatches": 0
+            },
+            "lvs": {
+              "islands": 14,
+              "expected_pads": 62,
+              "anchored_pads": 62,
+              "unknown_pads": 0,
+              "shorts": 0,
+              "opens": 0,
+              "layers": [
+                1,
+                2
+              ]
+            },
+            "pours": {
+              "pours": 2,
+              "matched": 2,
+              "filled": 0,
+              "gerber_regions": 0
+            },
+            "isolation_bands": [],
+            "stencil": {
+              "openings": 64,
+              "thickness_mm": 0.12,
+              "worst_area_ratio": 1.7647058823527337,
+              "low": 0
+            },
+            "silkscreen": {
+              "strings": 2,
+              "compared": 0,
+              "verified": 0,
+              "unknown": 2,
+              "mismatches": 0,
+              "status": "UNKNOWN"
+            }
+          }
+        },
+        "exact_rules": [],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "coverage_complete": true,
+        "forbid_rules": [
+          "AFE_CLAMP_MISSING",
+          "AFE_GUARD_RING_WRONG_NET",
+          "AFE_RC_STAGE_COUNT",
+          "AFE_TIA_FEEDBACK_MISSING",
+          "BOM_CCODE_MISMATCH",
+          "BOM_DNP_CONFLICT",
+          "BOM_DNP_LEAK",
+          "BOM_DNP_UNKNOWN",
+          "BOM_DUPLICATE_DESIGNATOR",
+          "BOM_ENCODING_FALLBACK",
+          "BOM_EXTRA_COMPONENT",
+          "BOM_FOOTPRINT_MISMATCH",
+          "BOM_MISSING_COMPONENT",
+          "BOM_QTY_MISMATCH",
+          "BOM_RANGE_REVERSED",
+          "BOM_SIDE_QTY_MISMATCH",
+          "CCODE_MISMATCH",
+          "CLEARANCE_VIOLATION",
+          "CONNECTOR_POWER_GND_SWAP",
+          "CONNECTOR_REVERSE_SHORT",
+          "CONNECTOR_VOLTAGE_CONFLICT",
+          "CPL_DNP_LEAK",
+          "CPL_DUPLICATE_DESIGNATOR",
+          "CPL_EXTRA_COMPONENT",
+          "CPL_FRAME_UNRESOLVED",
+          "CPL_LAYER_MISMATCH",
+          "CPL_MISSING_COMPONENT",
+          "CPL_ORIGIN_OFFSET",
+          "CPL_PIN1_DRIFT",
+          "CPL_POS_DRIFT",
+          "CPL_ROTATION_DRIFT",
+          "CREEPAGE_VIOLATION",
+          "DNP_MISMATCH",
+          "DRILL_VIA_MISMATCH",
+          "DUPLICATE_PCB_COMPONENT",
+          "EN_DEFAULT_STATE_UNSAFE",
+          "EN_FLOATING",
+          "FOOTPRINT_MISMATCH",
+          "GERBER_LVS_OPEN",
+          "GERBER_LVS_SHORT",
+          "HOT_LOOP_AREA_LARGE",
+          "INTERLOCK_BYPASSED",
+          "INTERLOCK_DYNAMIC_UNVERIFIED",
+          "IPC2221_NECK_BOTTLENECK",
+          "IR_DROP_EXCEEDED",
+          "ISO_BAND_INTRUSION",
+          "KELVIN_SENSE_ERROR",
+          "LED_OVERCURRENT",
+          "MISSING_CCODE",
+          "MULTI_PART_SPLIT",
+          "NETLIST_SCH_PCB_MISMATCH",
+          "PCB_ONLY_COMPONENT",
+          "POLARITY_REVERSED",
+          "POUR_RESULT_UNVERIFIED",
+          "POWER_ASSEMBLY_UNKNOWN",
+          "POWER_BATTERY_BACKFEED",
+          "POWER_DEPENDENCY_CYCLE",
+          "POWER_MUTEX_VIOLATION",
+          "POWER_PATH_DISCONNECTED",
+          "POWER_RAIL_GND_SHORT",
+          "POWER_SELECTION_MISSING",
+          "POWER_SOURCE_COLLISION",
+          "POWER_VREF_VDDA_SHORT",
+          "RETURN_PATH_SPLIT_CROSSING",
+          "SCH_ONLY_COMPONENT",
+          "SILK_EXPORT_ORIENTATION_MISMATCH",
+          "SILK_SOURCE_MIRROR_SUSPECT",
+          "STACKUP_UNIT_AMBIGUOUS",
+          "STENCIL_AREA_RATIO_LOW",
+          "THERMAL_HOTSPOT_EXCEEDED",
+          "VIA_CURRENT_OVERLOAD",
+          "VIA_PLATING_UNKNOWN"
+        ],
+        "must_rules": []
+      }
+    },
+    {
+      "id": "H01",
+      "title": "严格全覆盖基线",
+      "group": "H",
+      "ops": [],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--gerber",
+        "{gerber}",
+        "--strict",
+        "--require-coverage"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "status": "PASS",
+        "counts": {
+          "errors": 0,
+          "warnings": 0,
+          "manufacturing": {
+            "drill": {
+              "features": 4,
+              "round_holes": 4,
+              "slots": 0,
+              "vias": 4,
+              "matched_vias": 4,
+              "extra": 0,
+              "mismatches": 0
+            },
+            "lvs": {
+              "islands": 14,
+              "expected_pads": 62,
+              "anchored_pads": 62,
+              "unknown_pads": 0,
+              "shorts": 0,
+              "opens": 0,
+              "layers": [
+                1,
+                2
+              ]
+            },
+            "pours": {
+              "pours": 2,
+              "matched": 2,
+              "filled": 0,
+              "gerber_regions": 0
+            },
+            "isolation_bands": [],
+            "stencil": {
+              "openings": 64,
+              "thickness_mm": 0.12,
+              "worst_area_ratio": 1.7647058823527337,
+              "low": 0
+            },
+            "silkscreen": {
+              "strings": 2,
+              "compared": 2,
+              "verified": 2,
+              "unknown": 0,
+              "mismatches": 0,
+              "status": "PASS"
+            }
+          }
+        },
+        "exact_rules": [],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "coverage_complete": true,
+        "forbid_rules": [
+          "AFE_CLAMP_MISSING",
+          "AFE_GUARD_RING_WRONG_NET",
+          "AFE_RC_STAGE_COUNT",
+          "AFE_TIA_FEEDBACK_MISSING",
+          "BOM_CCODE_MISMATCH",
+          "BOM_DNP_CONFLICT",
+          "BOM_DNP_LEAK",
+          "BOM_DNP_UNKNOWN",
+          "BOM_DUPLICATE_DESIGNATOR",
+          "BOM_ENCODING_FALLBACK",
+          "BOM_EXTRA_COMPONENT",
+          "BOM_FOOTPRINT_MISMATCH",
+          "BOM_MISSING_COMPONENT",
+          "BOM_QTY_MISMATCH",
+          "BOM_RANGE_REVERSED",
+          "BOM_SIDE_QTY_MISMATCH",
+          "CCODE_MISMATCH",
+          "CLEARANCE_VIOLATION",
+          "CONNECTOR_POWER_GND_SWAP",
+          "CONNECTOR_REVERSE_SHORT",
+          "CONNECTOR_VOLTAGE_CONFLICT",
+          "CPL_DNP_LEAK",
+          "CPL_DUPLICATE_DESIGNATOR",
+          "CPL_EXTRA_COMPONENT",
+          "CPL_FRAME_UNRESOLVED",
+          "CPL_LAYER_MISMATCH",
+          "CPL_MISSING_COMPONENT",
+          "CPL_ORIGIN_OFFSET",
+          "CPL_PIN1_DRIFT",
+          "CPL_POS_DRIFT",
+          "CPL_ROTATION_DRIFT",
+          "CREEPAGE_VIOLATION",
+          "DNP_MISMATCH",
+          "DRILL_VIA_MISMATCH",
+          "DUPLICATE_PCB_COMPONENT",
+          "EN_DEFAULT_STATE_UNSAFE",
+          "EN_FLOATING",
+          "FOOTPRINT_MISMATCH",
+          "GERBER_LVS_OPEN",
+          "GERBER_LVS_SHORT",
+          "HOT_LOOP_AREA_LARGE",
+          "INTERLOCK_BYPASSED",
+          "INTERLOCK_DYNAMIC_UNVERIFIED",
+          "IPC2221_NECK_BOTTLENECK",
+          "IR_DROP_EXCEEDED",
+          "ISO_BAND_INTRUSION",
+          "KELVIN_SENSE_ERROR",
+          "LED_OVERCURRENT",
+          "MISSING_CCODE",
+          "MULTI_PART_SPLIT",
+          "NETLIST_SCH_PCB_MISMATCH",
+          "PCB_ONLY_COMPONENT",
+          "POLARITY_REVERSED",
+          "POUR_RESULT_UNVERIFIED",
+          "POWER_ASSEMBLY_UNKNOWN",
+          "POWER_BATTERY_BACKFEED",
+          "POWER_DEPENDENCY_CYCLE",
+          "POWER_MUTEX_VIOLATION",
+          "POWER_PATH_DISCONNECTED",
+          "POWER_RAIL_GND_SHORT",
+          "POWER_SELECTION_MISSING",
+          "POWER_SOURCE_COLLISION",
+          "POWER_VREF_VDDA_SHORT",
+          "RETURN_PATH_SPLIT_CROSSING",
+          "SCH_ONLY_COMPONENT",
+          "SILK_EXPORT_ORIENTATION_MISMATCH",
+          "SILK_SOURCE_MIRROR_SUSPECT",
+          "STACKUP_UNIT_AMBIGUOUS",
+          "STENCIL_AREA_RATIO_LOW",
+          "THERMAL_HOTSPOT_EXCEEDED",
+          "VIA_CURRENT_OVERLOAD",
+          "VIA_PLATING_UNKNOWN"
+        ],
+        "must_rules": []
+      }
+    }
+  ]
+}

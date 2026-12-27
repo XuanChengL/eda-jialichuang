@@ -14,7 +14,7 @@
 
 - lceda 记录类：``attr``、``dup_component``、``drop_component``、``set_pad_net``、
   ``add_via``、``drop_record``、``move_pad``、``add_line``（别名 ``add_trace``）、
-  ``resize_line``（别名 ``resize_trace``）
+  ``resize_line``（别名 ``resize_trace``）、``dup_string``（按文字与层复制并指定镜像标志）
 - CSV 类：``csv_patch``、``csv_drop``、``csv_dup``、``csv_append``
 - YAML 类：``yaml_patch``、``yaml_delete``、``yaml_add``
 - Gerber/Excellon 类：``gerber_op``（``action`` ∈ add_flash / add_trace / drop_layer /
@@ -776,6 +776,19 @@ def op_drop_record(fdoc: LcedaFile, op: dict, doc_filter: set[str]) -> None:
         raise CasegenError(f"drop_record: 没有匹配 {kind} 的记录（pred={pred!r}）")
     for idx in matches:
         fdoc.entries[idx]["removed"] = True
+
+
+def op_dup_string(fdoc: LcedaFile, op: dict, doc_filter: set[str]) -> None:
+    if not isinstance(op.get("mirror"), bool) or not op.get("text"):
+        raise CasegenError("dup_string 需要 text 与布尔 mirror")
+    matches = [i for i in fdoc.target_indices(doc_filter)
+               if fdoc.entries[i]["header"]["type"] == "STRING"
+               and _match_record(fdoc, i, {"text": op["text"], "layerId": op.get("layer", 4)})]
+    if len(matches) != 1:
+        raise CasegenError("dup_string 需要匹配一条文字")
+    idx = matches[0]
+    body = dict(fdoc.entries[idx]["body"], mirror=op["mirror"])
+    fdoc.insert_after(idx, *fdoc.new_record("STRING", body))
 
 
 def op_move_pad(fdoc: LcedaFile, op: dict, doc_filter: set[str]) -> None:
@@ -1744,7 +1757,7 @@ def apply_op(root: Path, op: dict) -> str:
     root = Path(root)
     if name in ("attr", "dup_component", "drop_component", "set_pad_net", "add_via",
                 "add_line", "add_trace", "resize_line", "resize_trace", "drop_record",
-                "move_pad"):
+                "move_pad", "dup_string"):
         if "file" not in op:
             raise CasegenError(f"{name} 缺少 file")
         path = _resolve_file(root, op["file"])
@@ -1766,6 +1779,8 @@ def apply_op(root: Path, op: dict) -> str:
             op_resize_line(fdoc, op, doc_filter)
         elif name == "drop_record":
             op_drop_record(fdoc, op, doc_filter)
+        elif name == "dup_string":
+            op_dup_string(fdoc, op, doc_filter)
         elif name == "move_pad":
             op_move_pad(fdoc, op, doc_filter)
         fdoc.save()

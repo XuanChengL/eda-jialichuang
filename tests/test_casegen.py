@@ -479,6 +479,64 @@ class CasegenTest(unittest.TestCase):
         self.assertEqual(set(ziputil.read_entries(out1)),
                          {"demo.GTL", "demo.GBL", "demo.GBP", "demo.GTP", "demo.GKO"})
 
+    def test_bottom_placement_swaps_pad_layers(self):
+        path = self.case_dir / "good" / "pcb" / "demo.epcb2"
+        rows = parse_lines(path.read_text("utf-8"))
+        for header, body in rows:
+            if header["type"] == "COMPONENT":
+                body["layerId"] = 2
+        path.write_text("".join(record(h, b) + "\n" for h, b in rows), encoding="utf-8")
+        pads = gerber_synth.pad_world_positions(path)
+        self.assertEqual({p["num"]: p["layer"] for p in pads},
+                         {"1": "BOTTOM", "2": "BOTTOM", "3": "TOP"})
+        layers = gerber_synth.synthesize(path)
+        self.assertEqual(layers["demo.GBP"].count(b"D03*"), 2)
+        self.assertEqual(layers["demo.GTP"].count(b"D03*"), 1)
+
+    def test_gbo_direction_and_missing_layer(self):
+        from eprj3_signoff.manufacturing import gerber, stencil_silk
+        path = self.case_dir / "good" / "pcb" / "demo.epcb2"
+        body = dict(layerId=4, text="PCB REV12", mirror=True, origin="CENTER_MIDDLE",
+                    angle=0, x=400, y=500, fontSize=50, strokeWidth=5)
+        with path.open("a", encoding="utf8") as f:
+            f.write(record(dict(type="STRING", ticket=30, id="revision"), body) + "\n")
+        archive = self.case_dir / "good" / "gerber" / "demo_gerber.zip"
+        gerber_synth.write_package(path.parent, archive)
+        digest = ziputil.sha256_file(archive)
+        gerber_synth.write_package(path.parent, archive)
+        self.assertEqual(ziputil.sha256_file(archive), digest)
+
+        from types import SimpleNamespace
+        doc = SimpleNamespace(records=lambda kind: [SimpleNamespace(body=body, line_no=1)])
+
+        def scan():
+            issues = []
+            stats = stencil_silk.silkscreen(doc, gerber.load_package(archive), issues)
+            return stats["verified"], [i["rule_id"] for i in issues]
+
+        self.assertEqual(scan(), (1, []))
+        casegen.apply_op(self.case_dir, dict(op="gerber_op", action="unmirror_gbo"))
+        self.assertEqual(scan(), (1, ["SILK_EXPORT_ORIENTATION_MISMATCH"]))
+        casegen.apply_op(self.case_dir, dict(op="gerber_op", action="drop_layer", layer="GBO"))
+        self.assertEqual(scan(), (0, []))
+
+    def test_dup_string_requires_unambiguous_source_and_boolean(self):
+        path = self.case_dir / "good" / "pcb" / "demo.epcb2"
+        body = dict(layerId=4, text="J3", mirror=True, x=15, y=40)
+        op = dict(op="dup_string", file="pcb", text="J3", mirror=False)
+        with self.assertRaises(casegen.CasegenError):
+            casegen.apply_op(self.case_dir, op)
+        with path.open("a", encoding="utf8") as f:
+            f.write(record(dict(type="STRING", ticket=30, id="label"), body) + "\n")
+        with self.assertRaises(casegen.CasegenError):
+            casegen.apply_op(self.case_dir, dict(op, mirror="false"))
+        casegen.apply_op(self.case_dir, op)
+        labels = [(h["id"], b) for h, b in parse_lines(path.read_text("utf8")) if h["type"] == "STRING"]
+        self.assertEqual([b for _, b in labels], [body, dict(body, mirror=False)])
+        self.assertNotEqual(labels[0][0], labels[1][0])
+        with self.assertRaises(casegen.CasegenError):
+            casegen.apply_op(self.case_dir, op)
+
     def test_materialize_dest_and_errors(self):
         explicit = self.tmp / "explicit_dest"
         dest, _ = casegen.materialize(self.case_dir, "v_csv_yaml", dest=explicit)
