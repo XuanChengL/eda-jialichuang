@@ -4,7 +4,7 @@
 
 面向嘉立创EDA专业版 `.eprj3` 文件夹工程的离线签核工具。打样前可用它核对原理图、PCB、采购表和贴装坐标表，检查引脚网络与供电选通冲突。参赛赛道为 **工具生态赛道**。
 
-> 已实现 M1-A、M1-B、M2-A1 双源网表互校、M2-A2 供电检查与分级推导、M2-A3 接插件/极性/LED/EN/AFE 与三值安全联锁。M2-B1 已支持生产包几何核验。M2-B2 已支持按规则求解电热与回流。M3 已提供本地交付和 Agent 接入，实测验收进行中。详见 [目标验收表](docs/目标验收表.md)。
+> 已实现 M1-A、M1-B、M2-A1 双源网表互校、M2-A2 供电检查与分级推导、M2-A3 接插件/极性/LED/EN/AFE 与三值安全联锁。M2-B1 已支持生产包几何核验。M2-B2 已支持按规则求解电热与回流。M3 已提供 fix-plan、六件套交付（离线 HTML/SOP/C99 引脚头）与 MCP/Skill 接入；M4 四公开案例、兼容基准与硬件 CI 正在施工。详见 [目标验收表](docs/目标验收表.md)。
 
 ## 要解决的问题
 
@@ -26,7 +26,8 @@
 | M2-A3 已实现 | 全板同封装接插件脚序与 180° 反插扫描、极性/光电偏置、LED 过流、EN 悬空/默认态、AFE 保护环/钳位/TIA/RC 与 Kleene 三值安全联锁 |
 | M2-B1 已实现 | Gerber 与 Excellon 实铜反向 LVS、过孔互校、隔离带、绕槽爬电、钢网与底层丝印检查 |
 | M2-B2 已实现 | 2D 有限体积 IR-Drop/热点温升与跨分割回流（非 3D FEM/CFD） |
-| M3 进行中 | 离线手焊定位 HTML、分级上电验收表、MCU 引脚 C99 头文件、MCP 服务和 Agent Skill |
+| M3 已实现 | `fix-plan`、离线手焊定位 HTML、分级上电 SOP、MCU 引脚 C99 头文件、六件套交付、纯标准库 MCP 服务和 Agent Skill |
+| M4 进行中 | 四个公开案例与 compat 兼容基准、确定性变体生成、`scripts/run_cases.py` 一键复跑、多厂商实测 |
 
 ## 安装
 
@@ -56,7 +57,16 @@ eprj3-signoff reconcile ./board --bom parts.xlsx --bom-sheet BOM --dnp-sheet DNP
 eprj3-signoff reconcile ./board --bom parts.csv --cpl picks.tsv --cpl-unit mm --origin-mm 10 5 --cpl-scope smd-only
 ```
 
-退出码 `0` 表示检查通过，`1` 表示发现 ERROR，`2` 表示路径、参数或工程选择错误，`3` 表示解析失败（含缺列、单位错误、损坏文件），`4` 表示 `check --require-coverage` 覆盖不足，`5` 表示内部异常（`E_INTERNAL`）。`--strict` 遇到 WARN 返回 1。`reconcile` 会升级问题级别，`check` 保留原级别和计数。未安装命令行入口时可设置 `PYTHONPATH=src`，用 `python -m eprj3_signoff` 调用相同入口。
+| 退出码 | 含义 |
+|---|---|
+| 0 | 检查通过（无 ERROR，且未触发严格/覆盖门禁） |
+| 1 | 发现 ERROR；`--strict` 下遇到 WARN 也返回 1 |
+| 2 | 路径、参数或工程选择错误 |
+| 3 | 解析失败（含缺列、单位错误、损坏文件） |
+| 4 | `check --require-coverage` 覆盖不足 |
+| 5 | 内部异常（`E_INTERNAL`） |
+
+`reconcile` 会升级问题级别，`check` 保留原级别和计数。未安装命令行入口时可设置 `PYTHONPATH=src`，用 `python -m eprj3_signoff` 调用相同入口。
 
 ### 网表与供电检查
 
@@ -275,6 +285,11 @@ eprj3-signoff mcp --root .
 - 退出 1 或要求覆盖时退出 4 仍生成诊断包，禁止据此放行。退出 2/3 时没有新交付。先核实 S0，缺失规格须人工确认，动态项须实板复测。
 - 在 MCP 客户端选择 stdio，命令填 `eprj3-signoff`，参数为 `["mcp","--root","<工程和输出的共同父目录>"]`。默认换行 JSON，兼容 Content-Length。所有路径限制在根目录内。按 [Agent Skill](skills/eprj3-signoff/SKILL.md) 依次使用 inspect_project、check_board、generate_fix_plan、explain_rule，人工修改并复检后用 deliver_bundle 生成交付。除 inspect_project 和 explain_rule 外需提供规则文件。工具文本的保守估算上限为 1100，遇到 truncated 请查完整报告。正式实体案例与多厂商实测仍待完成。
 
+## 规则清单与多厂商实测
+
+- 全部 **69 条**冻结 `rule_id`（另有 3 条审计 WARN）的级别、默认置信度、简述与来源模块见 [docs/RULES.md](docs/RULES.md)；`scripts/check_readme.py` 会核对文档、源码与守门常量三者一致。
+- 多厂商 Agent 兼容实测（统一协议：最多 3 次工具调用、`< 3200` tokens、`temperature=0`）的原始记录、失败与 `NOT_RUN` 原因见 [多厂商实测汇总](evals/compat/SUMMARY.md)。当前模板已入库，正式实测进行中，不会用未跑数据填充。
+
 ## 测试
 
 ```bash
@@ -286,10 +301,12 @@ python -m unittest discover -s tests -v
 ## 目录
 
 ```text
-src/eprj3_signoff/   源码
-tests/               单元测试与最小样例工程
-cases/               端到端测试案例（赛期内新建）
-docs/                目标验收表与设计文档
+src/eprj3_signoff/   源码（含 MCP Server 与离线工作台模板）
+skills/              Agent Skill：eprj3-signoff
+scripts/             run_cases.py 一键复跑、gen_gerber.py 生成校验、check_readme.py 合规守门
+cases/               端到端公开案例与 _lib 变体物化/断言库
+evals/compat/        多厂商兼容实测协议与汇总
+docs/                目标验收表、规则权威表与设计文档
 ```
 
 ## 许可
