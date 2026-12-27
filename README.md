@@ -4,7 +4,7 @@
 
 面向嘉立创EDA专业版 `.eprj3` 文件夹工程的离线签核工具。打样前可用它核对原理图、PCB、采购表和贴装坐标表，检查引脚网络与供电选通冲突。参赛赛道为 **工具生态赛道**。
 
-> 已实现 M1-A、M1-B、M2-A1 双源网表互校、M2-A2 供电检查与分级推导、M2-A3 接插件/极性/LED/EN/AFE 与三值安全联锁。M2-B1 已支持生产包几何核验。M2-B2 已支持按规则求解电热与回流。M3 交付与 Agent 接入仍在计划中。详见 [目标验收表](docs/目标验收表.md)。
+> 已实现 M1-A、M1-B、M2-A1 双源网表互校、M2-A2 供电检查与分级推导、M2-A3 接插件/极性/LED/EN/AFE 与三值安全联锁。M2-B1 已支持生产包几何核验。M2-B2 已支持按规则求解电热与回流。M3 已提供本地交付和 Agent 接入，实测验收进行中。详见 [目标验收表](docs/目标验收表.md)。
 
 ## 要解决的问题
 
@@ -26,7 +26,7 @@
 | M2-A3 已实现 | 全板同封装接插件脚序与 180° 反插扫描、极性/光电偏置、LED 过流、EN 悬空/默认态、AFE 保护环/钳位/TIA/RC 与 Kleene 三值安全联锁 |
 | M2-B1 已实现 | Gerber 与 Excellon 实铜反向 LVS、过孔互校、隔离带、绕槽爬电、钢网与底层丝印检查 |
 | M2-B2 已实现 | 2D 有限体积 IR-Drop/热点温升与跨分割回流（非 3D FEM/CFD） |
-| M3 计划中 | 离线手焊定位 HTML、分级上电验收表、MCU 引脚 C99 头文件、MCP 服务和 Agent Skill |
+| M3 进行中 | 离线手焊定位 HTML、分级上电验收表、MCU 引脚 C99 头文件、MCP 服务和 Agent Skill |
 
 ## 安装
 
@@ -257,6 +257,23 @@ PCB 中心 `C` 和封装局部 1 号焊盘 `(x,y)` 均按 mil 读取，Y 向上�
 `--origin-mm X Y` 表示从 PCB 毫米坐标减去该原点。未指定时，若至少有两个不同位置且严格多数（≥60%，至少 2 颗）匹配中心落在同一非零平移容差内，则汇总为一条 `CPL_ORIGIN_OFFSET` WARN，并在平移后继续检查参考点、一脚及叠加的单颗真漂移。默认中心及参考点容差 `--pos-tol-mm 0.05`、一脚容差 `--pin1-tol-mm 0.05`（均为欧氏距离）、角度容差 `--angle-tol-deg 0.5`。这些是审计阈值，实际工艺公差请向贴片厂确认。使用 `--json` 时，参数或解析错误（退出码 `2`/`3`）和内部异常（退出码 `5`）也会在标准输出返回 `eprj3-signoff/error@1` 结构化 JSON。
 
 在 JSON 的 `summary.cpl.pin1.TOP` 和 `BOTTOM` 中查看两面核验数量、通过数量与最大残差。对缺失的外表或字段，请结合 `coverage` 判断实际核验范围。
+
+## M3 交付与 Agent 接入
+
+在仓库根目录可用合成工程试跑。工程外的输出目录可复用，已有同名交付文件会被替换，其他文件保留。
+
+```bash
+eprj3-signoff fix-plan tests/fixtures/demo --json --max-items 10
+eprj3-signoff deliver tests/fixtures/demo --out bundle --json --compact
+gcc -std=c99 -Wall -Wextra -pedantic -Werror -fsyntax-only bundle/board_pins.h
+eprj3-signoff mcp --root .
+```
+
+- `fix-plan` 沿用 check 的选板、规则、表格和生产包选项。只读输出修复建议，默认即使有 ERROR 也返回 0。加 `--fail-on-issues` 后 ERROR 返回 1，配合 `--strict` 时非 PASS 也返回 1。建议须修改后复检。
+- `deliver` 可加 `--rules rules.json --gerber production.zip --title "签核复核" --mcu U1`。自动选择非 DNP 的多引脚 IC，也可显式指定位号。头文件只表示封装物理引脚，未推断 GPIO 功能。无候选时生成空壳并记 NO_MCU。引脚网络冲突时跳过该脚并标记覆盖缺口。
+- 双击 `signoff_report.html` 查看总览、压降/电位/电流密度/温升、制造叠图、双面手焊定位和上电阶段。大板铜轮廓使用浏览器内置 DecompressionStream 解压，不支持时显示包围框并提示。焊接进度保存在本机浏览器，存储不可用时只保留本次进度。另有 `power_up_sop.md`、`board_pins.h`、`report.json`、`physics.json` 和 `manifest.json`。完整报告保留全部问题，清单记录其余五件的 SHA-256，命令 JSON 包含六件哈希。需要复现哈希时设置相同的 SOURCE_DATE_EPOCH 秒数以固定时间并省去运行耗时值。
+- 退出 1 或要求覆盖时退出 4 仍生成诊断包，禁止据此放行。退出 2/3 时没有新交付。先核实 S0，缺失规格须人工确认，动态项须实板复测。
+- 在 MCP 客户端选择 stdio，命令填 `eprj3-signoff`，参数为 `["mcp","--root","<工程和输出的共同父目录>"]`。默认换行 JSON，兼容 Content-Length。所有路径限制在根目录内。按 [Agent Skill](skills/eprj3-signoff/SKILL.md) 依次使用 inspect_project、check_board、generate_fix_plan、explain_rule，人工修改并复检后用 deliver_bundle 生成交付。除 inspect_project 和 explain_rule 外需提供规则文件。工具文本的保守估算上限为 1100，遇到 truncated 请查完整报告。正式实体案例与多厂商实测仍待完成。
 
 ## 测试
 

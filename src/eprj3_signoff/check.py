@@ -10,7 +10,7 @@ from .rules.schema import load_rules
 from .rules.physics import SECTIONS
 
 
-def complete(project, result, args):
+def complete(project, result, args, context=None):
     issues, summary, coverage = result["issues"], result["summary"], result["coverage"]
     for finding in issues:
         finding.setdefault("designators", [r for r in finding["designator"].split(", ") if r])
@@ -19,6 +19,10 @@ def complete(project, result, args):
     schematic = sch.build_sch(project)
     netlist, gaps = compare(board, schematic, issues)
     rules = load_rules(args.rules, project, board, schematic) if args.rules else {}
+    command = getattr(args, "command", "check")
+    delivering = command == "deliver"
+    if context is not None:
+        context.update(board=board, rules=rules)
     power, stages, power_gaps = supply.analyze(project, board, rules, issues)
     gaps.extend(power_gaps)
     interfaces, connector_gaps = connectors.analyze(project, board, rules, issues, schematic)
@@ -28,16 +32,18 @@ def complete(project, result, args):
     summary.update(connectors=interfaces, circuit_safety=safety)
     coverage.update(connectors_checked=True, circuit_safety_rules=safety["configured"], bench_tests=bench)
     summary["manufacturing"] = manufacturing.analyze(
-        project, board, rules, getattr(args, "gerber", None), issues, coverage, gaps)
+        project, board, rules, getattr(args, "gerber", None), issues, coverage, gaps, context if delivering else None)
     coverage["power_integrity_checked"] = False
     physics_warn = False
     path = getattr(args, "physics_out", None)
-    if SECTIONS.intersection(rules) or path:
+    if SECTIONS.intersection(rules) or path or delivering:
         from .physics import analyze
-        summary["power_integrity"] = analyze(project, board, rules, issues, coverage, gaps, path)
+        summary["power_integrity"] = analyze(project, board, rules, issues, coverage, gaps,
+                                             None if delivering else path,
+                                             context if delivering else None)
         physics_warn = bool(summary["power_integrity"].get("gaps"))
     counts = Counter(i["severity"] for i in issues)
-    limit = args.max_issues
+    limit = args.max_issues if command == "check" else None
     summary.update(netlist=netlist, power=power, errors=counts["ERROR"], warnings=counts["WARN"],
                    total_issues=len(issues), truncated=limit is not None and limit < len(issues))
     gaps = sorted(set(gaps))

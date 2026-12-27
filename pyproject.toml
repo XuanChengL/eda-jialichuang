@@ -17,3 +17,6 @@ eprj3-signoff = "eprj3_signoff.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+eprj3_signoff = ["workbench.html"]

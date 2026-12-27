@@ -2,7 +2,7 @@
 from . import creepage, drill, gerber, lvs, source, stencil_silk
 
 
-def analyze(project, board, rules, path, issues, coverage, gaps):
+def analyze(project, board, rules, path, issues, coverage, gaps, context=None):
     doc = next(d for _, d, _ in project.documents if d.kind == "PCB")
     stack = source.inner_layers(doc) if path else ()
     package = gerber.load_package(path, stack) if path else gerber.Package()
@@ -13,13 +13,15 @@ def analyze(project, board, rules, path, issues, coverage, gaps):
         if package.copper:
             regions = sum(s.kind == "region" and s.dark for layer in package.copper.values()
                           for s in layer)
-            stats, artwork = lvs.analyze(package, board, issues)
+            stats, artwork = lvs.analyze(package, board, issues, context)
             if stats["unknown_pads"] or not stats["expected_pads"]:
                 gaps.append("光绘连通性缺少可定位的有网焊盘")
         if package.drills or package.copper:
             holes = drill.check_vias(doc, board, package.holes, issues)
         pours, fills = source.pours(doc, regions, issues)
         distances = creepage.analyze(project, board, doc, fills, package, artwork, bands, issues)
+        if context is not None and path:
+            context["slots"] = [ring for slot in creepage.slots(package) for ring in slot.rings]
         paste = stencil_silk.stencil(package, rules.get("manufacturing", {}), issues)
         silk = stencil_silk.silkscreen(doc, package, issues)
     except (TypeError, IndexError, KeyError, ArithmeticError) as exc:

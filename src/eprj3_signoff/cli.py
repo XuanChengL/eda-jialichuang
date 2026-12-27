@@ -11,7 +11,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-from . import __version__
+from . import RequestError, __version__
 from .extract import BoardSelectionError, extract_project
 from .reconcile import reconcile
 from .records import RecordParseError, find_project_index, list_source_files, summarize_file
@@ -107,12 +107,16 @@ def _validate_options(args):
         raise ValueError("原点必须是有限数")
 
 
-def _cmd_reconcile(args: argparse.Namespace) -> int:
-    checking = args.command == "check"
+def analyze(args):
+    checking = args.command != "reconcile"
+    context = {}
+    code = 0
     strict = args.strict and not checking
     try:
         _validate_options(args)
         if checking:
+            if args.command == "fix-plan" and not 1 <= args.max_items <= 100:
+                raise ValueError("--max-items 范围为 1–100")
             if args.gerber is not None and not args.gerber.exists():
                 raise ValueError(f"找不到生产包 {args.gerber}")
             if args.rules is not None and not args.rules.is_file():
@@ -123,7 +127,10 @@ def _cmd_reconcile(args: argparse.Namespace) -> int:
         if path.is_file() and path.suffix.lower() != ".eprj3":
             raise ValueError("请指定工程目录或 .eprj3 索引")
         index = find_project_index(path.parent if path.is_file() else path)
-        if checking and args.physics_out:
+        if args.command == "deliver":
+            from .deliver import destinations
+            context["paths"] = destinations(args, index)
+        elif checking and args.physics_out:
             dest = args.physics_out.resolve()
             if dest.is_dir() or not dest.parent.is_dir():
                 raise ValueError("无效物理场输出路径")
@@ -132,7 +139,7 @@ def _cmd_reconcile(args: argparse.Namespace) -> int:
                     f and f.exists() and dest.exists() and dest.samefile(f) for f in inputs):
                 raise ValueError("物理场输出不能覆盖工程或检查输入")
     except (OSError, ValueError) as exc:
-        return _error(args, 2, "E_USAGE", str(exc))
+        raise RequestError(2, "E_USAGE", str(exc)) from exc
     try:
         data = json.loads(index.read_text(encoding="utf-8-sig"))
         if not isinstance(data, dict):
@@ -145,14 +152,14 @@ def _cmd_reconcile(args: argparse.Namespace) -> int:
         if not project.pages and not project.boards:
             raise ValueError("未找到 SCH_PAGE 或 PCB 文档")
     except BoardSelectionError as exc:
-        return _error(args, 2, "E_USAGE", str(exc))
+        raise RequestError(2, "E_USAGE", str(exc)) from exc
     except (OSError, ValueError, OverflowError, AttributeError, TypeError) as exc:
-        return _error(args, 3, "E_PARSE", str(exc))
+        raise RequestError(3, "E_PARSE", str(exc)) from exc
 
     result = reconcile(project, strict=strict)
     if checking or args.bom or args.cpl:
         if len(project.boards) != 1:
-            return _error(args, 2, "E_USAGE", "外部表格核对要求单张 PCB")
+            raise RequestError(2, "E_USAGE", "外部表格核对要求单张 PCB")
         audit = Audit(project, result, strict)
         try:
             if args.bom:
@@ -173,19 +180,55 @@ def _cmd_reconcile(args: argparse.Namespace) -> int:
                           angle_tol=args.angle_tol_deg)
             audit.finish()
         except (OSError, ValueError, OverflowError) as exc:
-            return _error(args, 3, "E_PARSE", str(exc))
+            raise RequestError(3, "E_PARSE", str(exc)) from exc
     if checking:
         from .check import complete
         try:
-            code = complete(project, result, args)
+            code = complete(project, result, args, context)
         except (OSError, ValueError, OverflowError) as exc:
-            return _error(args, 3, "E_PARSE", str(exc))
+            raise RequestError(3, "E_PARSE", str(exc)) from exc
+    result.update(project=index.stem, strict=args.strict)
+    context.update(index=index, project=project)
+    return result, context, code
+
+
+def full_report(result, project):
+    return dict(result, **{
+        side: {ref: [asdict(p) for p in parts] for ref, parts in getattr(project, side).items()}
+        for side in ("sch", "pcb", "probe_pads")
+    })
+
+
+def _cmd_reconcile(args):
+    try:
+        result, context, code = analyze(args)
+        if args.command in ("fix-plan", "deliver"):
+            if args.command == "fix-plan":
+                from .fix_plan import build_fix_plan
+                payload = build_fix_plan(result, context, args.max_items)
+                code = int(args.fail_on_issues and (result["summary"]["errors"] > 0 or
+                                                    args.strict and result["status"] != "PASS"))
+            else:
+                from .deliver import deliver
+                try:
+                    payload = deliver(result, context, args, code)
+                except (ValueError, OverflowError, UnicodeError) as exc:
+                    raise RequestError(3, "E_PARSE", str(exc)) from exc
+                code = payload["exit_code"]
+            if args.json:
+                print(json.dumps(payload, ensure_ascii=False, indent=None if args.compact else 2))
+            else:
+                print(payload["status"], payload.get("out_dir", payload["project"]))
+                for item in payload.get("plan", []):
+                    print(item["id"], item["rule_id"], item["fix_action"]["instruction"])
+            return code
+    except RequestError as exc:
+        return _error(args, exc.code, exc.name, str(exc))
+    checking = args.command == "check"
+    index, project = context["index"], context["project"]
     s = result["summary"]
     if args.json:
-        output = {"project": index.stem, "strict": args.strict, **result}
-        for side in (() if checking and args.compact else ("sch", "pcb", "probe_pads")):
-            output[side] = {ref: [asdict(p) for p in parts]
-                            for ref, parts in getattr(project, side).items()}
+        output = result if checking and args.compact else full_report(result, project)
         print(json.dumps(output, ensure_ascii=False, indent=None if checking and args.compact else 2))
     else:
         print(f"{index.stem}  原理图 {s['pages']} 页，PCB {s['boards']} 张")
@@ -231,11 +274,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_inspect.set_defaults(func=_cmd_inspect)
 
     p_reconcile = sub.add_parser("reconcile", help="只读核对原理图与 PCB 的放置器件")
-    p_check = sub.add_parser("check", help="双源网表互校和供电检查")
+    p_check = argparse.ArgumentParser(add_help=False)
     p_check.add_argument("--board", help="PCB 文档标题")
     p_check.add_argument("--rules", type=Path, help="受限 YAML 或 JSON 板级规则")
     p_check.add_argument("--gerber", type=Path, help="Gerber / Excellon ZIP 或目录")
-    p_check.add_argument("--physics-out", type=Path, help="导出 physics@1 稀疏电热网格 JSON")
+    p_check.set_defaults(physics_out=None)
     p_check.add_argument("--compact", action="store_true", help="省略实体表")
     p_check.add_argument("--max-issues", type=int, help="限制输出问题条数")
     p_check.add_argument("--require-coverage", action="store_true", help="覆盖不足时返回 4")
@@ -257,7 +300,28 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("--angle-tol-deg", type=float, help="环形角度容差，默认 0.5")
         command.add_argument("--encoding", help="显式指定 CSV/TSV 文本编码")
         command.set_defaults(func=_cmd_reconcile)
+    sub.add_parser("check", parents=[p_check], help="双源网表互校和供电检查").add_argument(
+        "--physics-out", type=Path, help="导出 physics@1 稀疏电热网格 JSON")
+    fix = sub.add_parser("fix-plan", parents=[p_check], help="只读生成修复建议")
+    fix.add_argument("--max-items", type=int, default=20)
+    fix.add_argument("--fail-on-issues", action="store_true")
+    bundle = sub.add_parser("deliver", parents=[p_check], help="生成离线签核交付包")
+    bundle.add_argument("--out", required=True, type=Path)
+    bundle.add_argument("--mcu")
+    bundle.add_argument("--title")
+    bundle.add_argument("--physics-out", type=Path)
+    mcp = sub.add_parser("mcp", help="启动本地 stdio MCP 服务")
+    mcp.add_argument("--root", type=Path, default=Path.cwd())
+    mcp.add_argument("--log-level", choices=("debug", "info", "warn", "error"), default="warn")
+    mcp.set_defaults(func=_mcp, json=False)
     return parser
+
+
+def _mcp(args):
+    from .mcp_server import serve
+    if not args.root.is_dir():
+        return _error(args, 2, "E_USAGE", "无效 root 目录")
+    return serve(args.root.resolve(), args.log_level)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -265,8 +329,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         args = build_parser().parse_args(argv)
     except SystemExit as exc:
-        if exc.code == 2 and "check" in argv and "--json" in argv:
-            return _error(argparse.Namespace(json=True), 2, "E_USAGE", "check 参数错误，请查看 --help")
+        if exc.code == 2 and argv and argv[0] in ("check", "fix-plan", "deliver") and "--json" in argv:
+            return _error(argparse.Namespace(json=True), 2, "E_USAGE", f"{argv[0]} 参数错误，请查看 --help")
         raise
     try:
         return int(args.func(args))
@@ -275,3 +339,7 @@ def main(argv: list[str] | None = None) -> int:
                  "code": "E_INTERNAL", "type": type(exc).__name__}
         print(json.dumps(error), file=sys.stdout if args.json else sys.stderr)
         return 5
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

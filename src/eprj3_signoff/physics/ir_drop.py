@@ -62,11 +62,13 @@ def boundaries(graph, rules, issues):
         x, y = zip(*(graph.xy[u] for u in nodes))
         gap = min(dist(graph.xy[u], graph.xy[v]) for u in nodes for v in graph.active)
         load_coords = [graph.xy[u] for u in nodes if u in graph.loads]
+        endpoints = [min((graph.xy[v] for v in graph.active), key=lambda q: dist(p, q))
+                     for p in load_coords]
         issues.append(finding("POWER_PATH_DISCONNECTED", "含负载的铜连通分量缺少电源",
                               "检查断线、热焊盘辐条与过孔落层，补齐供电铜路径", nets=[net], refs=refs,
                               locations=[dict(x_mm=p[0], y_mm=p[1]) for p in load_coords],
                               net=net, component_nodes=len(nodes), load_refs=refs,
-                              load_coords_mm=load_coords,
+                              load_coords_mm=load_coords, nearest_source_mm=endpoints,
                               component_bbox_mm=[min(x), min(y), max(x), max(y)],
                               min_gap_to_source_mm=gap, layers=sorted({graph.nodes[u][0] for u in nodes})))
     if missing:

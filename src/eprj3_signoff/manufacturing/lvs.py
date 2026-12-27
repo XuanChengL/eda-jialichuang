@@ -92,7 +92,7 @@ def components(shapes):
                 yield Shape(rings=rings, line=s.line, kind=s.kind)
 
 
-def analyze(package, board, issues):
+def analyze(package, board, issues, context=None):
     islands = Islands()
     layers = {}
     for key, shapes in package.copper.items():
@@ -142,6 +142,14 @@ def analyze(package, board, issues):
                                   "核对断点、缺失的铜层和金属化孔，重新导出生产包",
                                   refs=[p["ref"] for p in pads], nets=[net], locations=pads,
                                   clusters=[dict(island=k, pads=v) for k, v in clusters.items()]))
+    if context is not None:
+        # Keep the actual resolved shapes until the delivery view is projected.
+        groups = defaultdict(list)
+        for key, layer in layers.items():
+            for i, shape in layer.items:
+                groups[islands.find(i), key].append(shape)
+        context["islands"] = [(root, layer, sorted({p["net"] for p in by_root.get(root, ())}), shapes)
+                              for (root, layer), shapes in groups.items()]
     stats = dict(islands=sum(i == p for i, p in enumerate(islands.parent)),
                  expected_pads=expected, anchored_pads=anchored, unknown_pads=unknown,
                  shorts=shorts, opens=opens, layers=sorted(layers))

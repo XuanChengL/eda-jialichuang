@@ -145,7 +145,7 @@ def run(project, pcb, rules, issues, gaps, summary, data):
                 gaps.append(reason+":"+row["id"])
 
 
-def analyze(project, pcb, rules, issues, coverage, gaps, path):
+def analyze(project, pcb, rules, issues, coverage, gaps, path, context=None):
     start = perf_counter()
     summary = dict(description=MODEL, networks={})
     data = dict(schema="eprj3-signoff/physics@1", model="2D-FVM-1st-order", description=MODEL,
@@ -173,8 +173,11 @@ def analyze(project, pcb, rules, issues, coverage, gaps, path):
     if missing:
         summary.update(gaps=sorted(set(missing)), fix_hint="核对边界条件、叠层、网格连通性及迭代上限")
     coverage["power_integrity_checked"] = bool(summary["networks"]) and not blocking
-    if path:
+    if path or context is not None:
         data.update(solve=summary["solve"], gaps=sorted(set(missing)))
+    if context is not None:
+        context["physics"] = data
+    if path:
         path.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")),
                         encoding="utf-8")
     return summary

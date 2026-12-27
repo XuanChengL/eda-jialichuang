@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'none'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PCB 签核工作台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f5;color:#1a3143;font:14px/1.55 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+header{background:#102a3c;color:white}main,.wrap{max-width:1560px;margin:auto;padding:20px 4vw}.wrap{padding-bottom:0}
+small,.muted{color:#597184}header small{color:#93cfc8;letter-spacing:.12em}h1{font-size:23px;margin:4px 0}h2{font-size:17px;margin:12px 0}
+button,select,input{font:inherit;color:inherit;border:1px solid #c7d4df;background:white;padding:7px 11px;border-radius:6px;max-width:100%}
+button,select,input[type=checkbox],tbody tr{cursor:pointer}button:hover,tr:hover,button.active,tr.active,.active{background:#def3ee;color:#00624f}
+button.active{border-color:#008471}button:focus-visible,tr:focus-visible{outline:3px solid #1c9def}input,progress{accent-color:#047768}
+nav,.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bar{margin:10px 0}nav{margin-top:20px;gap:0}
+nav button{border:0;background:transparent;color:#c0d0da;padding:12px 19px;border-radius:7px 7px 0 0}
+nav button.active{background:#eef2f5;font-weight:700}#state{margin-left:auto;font:bold 17px monospace;border:1px solid;padding:6px 14px;border-radius:5px}
+.PASS{color:#62f2bf}.FAIL,header .ERROR{color:#ff9c97}header .WARN{color:#ffda7a}.ERROR{color:#b21f30}.WARN{color:#925300}
+.notice{padding:12px 16px;margin-bottom:10px;border-radius:6px;font-weight:600;background:#fff3cf;color:#794600}
+.danger{background:#a51d31;color:white}.box,article,.scroll{background:white;border:1px solid #d8e1e8;border-radius:10px;padding:16px}
+#kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:10px;margin:18px 0}
+#kpis b{display:block;font:600 26px/1.6 ui-monospace,monospace}.scroll{overflow:auto;padding:0;max-height:64vh}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}th,td{padding:12px;border-bottom:1px solid #e3ebf0;vertical-align:top}
+th{position:sticky;top:0;background:#f7f9fb;color:#516778;z-index:1}td{overflow-wrap:anywhere;min-width:75px}
+td:nth-child(2){min-width:175px;font:600 12px/1.6 monospace}td:nth-child(4){min-width:220px}summary{cursor:pointer;color:#007264}
+canvas{display:block;width:100%;height:min(61vh,660px);min-height:300px;touch-action:none;cursor:crosshair;border-radius:8px;background:repeating-conic-gradient(#122e40 0 25%,#163245 0 50%) 0 0/20px 20px}
+.split{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:16px}
+#parts,.cards{overflow:auto;max-height:65vh}.cards{display:grid;gap:10px}.part{display:flex;padding:6px;align-items:center;gap:6px;border-bottom:1px solid #d7e1e7}
+.part button{flex:1;text-align:left;border:none;background:none;overflow-wrap:anywhere}.part input{width:18px;height:18px}
+#legend{padding:6px 0;border-top:10px solid;border-image:linear-gradient(90deg,#440154,#414487,#26828e,#35b779,#fde725) 1;display:flex;justify-content:space-between}
+[hidden],#legend[hidden],.notice:empty{display:none}output{display:block;min-height:28px;font:13px/1.8 monospace;color:#365363;overflow-wrap:anywhere}
+article{cursor:pointer}article.active{border:2px solid #077769}article p{margin:6px 0}article button{margin:3px}
+.pending{border-left:3px solid #e6ae2f;padding-left:8px}.dnp{color:#697b89}#selection{overflow-wrap:anywhere}
+@media(max-width:800px){.split{grid-template-columns:1fr}nav button{padding:10px}main{padding:12px}.box{padding:10px}canvas{height:48vh}.wrap{padding-top:12px}}
+</style></head>
+<body><header><div class="wrap">
+<small>EPRJ3 SIGNOFF　/　BOARD REVIEW</small>
+<div class="bar"><h1 id="title">PCB 签核工作台</h1><span id="state"></span></div><div id="subtitle"></div>
+<nav><button id="tab-overview">01　签核总览</button><button id="tab-physics">02　物理场</button>
+<button id="tab-manufacturing">03　制造核验</button><button id="tab-hand-solder">04　手焊定位</button><button id="tab-powerup">05　分级上电</button></nav>
+</div></header><main>
+<div class="notice danger" id="block" role="alert">数据损坏，请重新 deliver</div>
+<div class="notice" id="gap"></div><div class="notice" id="storage"></div>
+<output id="selection"></output>
+<section id="view-overview">
+<div id="kpis"></div><div id="model" class="muted"></div>
+<div class="bar"><h2>缺陷清单</h2><select id="severity" aria-label="严重度"><option value="">全部级别</option><option>ERROR</option><option>WARN</option></select>
+<select id="module" aria-label="模块"><option value="">全部模块</option></select>
+<input id="rule" placeholder="规则 ID"><input id="query" type="search" placeholder="位号、网络或关键字"><b id="count"></b></div>
+<div class="scroll"><table><thead><tr><th>编号 / 级别</th><th>规则 / 置信度</th><th>位号 / 网络</th><th>发现与处理</th><th>位置 · mm</th></tr></thead><tbody id="issues"></tbody></table><p id="empty"></p></div>
+</section>
+<section id="view-physics" hidden><div class="bar">
+<select id="fieldSelect" aria-label="物理量"><option value="drop">压降 IR Drop</option><option value="voltage">绝对电位</option><option value="j">电流密度 J</option><option value="delta_t">全板温升 ΔT</option></select>
+<select id="netSelect" aria-label="供电网"></select><select id="layerSelect" aria-label="铜层"></select><button id="worst">定位最差格</button></div>
+<div class="notice" id="emptyField"></div><div class="box"><div id="legend"></div><canvas id="heat"></canvas><output id="heatRead"></output></div></section>
+<section id="view-manufacturing" hidden><div id="fabStatus" class="notice"></div><div class="bar" id="toggles">
+<select id="fabLayer" aria-label="制造层"><option value="">全部层</option></select><select id="fabNet" aria-label="制造网络"><option value="">全部网络</option></select></div>
+<div class="box"><canvas id="fab"></canvas><output id="fabRead"></output></div></section>
+<section id="view-hand-solder" hidden>
+<div class="bar"><button id="sideTop">TOP</button><button id="sideBottom">BOTTOM</button><b id="side"></b>
+<progress id="progress"></progress><span id="done"></span><button id="clear">重置进度</button></div>
+<div class="split"><div class="box"><canvas id="hand"></canvas><output id="handRead"></output></div>
+<div class="box"><div class="bar"><input id="search" type="search" placeholder="位号 / C 编号 / 值 / 封装"><select id="show" aria-label="装配状态"><option>全部</option><option>仅未焊</option><option>仅 DNP</option></select></div><div id="parts"></div></div></div></section>
+<section id="view-powerup" hidden><div id="powerBlock" class="notice danger"></div>
+<div class="split"><div class="box"><canvas id="power"></canvas><output id="powerRead"></output></div><div class="cards" id="stages"></div></div>
+<h2>示波器 · 必须实板动态复测</h2><ul id="scope"></ul></section>
+</main>
+<script type="application/json" id="signoff-data">%%SIGNOFF_DATA%%</script>
+<script>
+"use strict";
+(async function(){
+const $=id=>document.getElementById(id);
+const D=JSON.parse($("signoff-data").textContent), {meta,summary:S,issues,physics:P,manufacturing:M,hand_solder:H,power_up:U}=D;
+const text=(id,value)=>$(id).textContent=value;
+function add(parent,tag,value="",cls=""){
+ const node=document.createElement(tag); node.textContent=value; if(cls)node.className=cls;
+ parent.append(node); return node;
+}
+function choices(id,values,label=String){
+ for(const value of values) add($(id),"option",label(value)).value=value;
+}
+const missing="待人工确认",fmt=v=>Number.isFinite(v)?String(+v.toFixed(5)):"—";
+const xy=p=>[p.x_mm,p.y_mm], valid=p=>p&&p.every(Number.isFinite);
+const coord=p=>valid(p)?"("+p.map(fmt).join(", ")+") mm":"测点坐标待人工确认";
+const label=p=>p?(p.layer_id?"L"+p.layer_id+" ":"")+coord(xy(p)):"—";
+const views=["overview","physics","manufacturing","hand-solder","powerup"];
+let selectedIssueId=null,current="overview";
+const maps={};
+function view(key){
+ current=key;
+ for(const name of views){
+  $("view-"+name).hidden=name!==key;
+  $("tab-"+name).classList.toggle("active",name===key);
+ }
+ if(maps[key])maps[key].draw();
+ $("view-"+key).dataset.ready="true";
+}
+for(const key of views)$("tab-"+key).onclick=()=>view(key);
+text("title",meta.title);document.title=meta.title;text("state","● "+meta.status);$("state").className=meta.status;
+text("subtitle",meta.project+"　/　"+meta.board+"　·　"+meta.generated_at+"　·　v"+meta.tool_version);
+text("gap",D.coverage.complete?"":"覆盖不足　"+D.coverage.gaps.join(" · "));
+text("model","2D-FVM-1st-order　"+meta.disclaimer);
+for(const [k,v,c] of [["ERROR",S.errors,"ERROR"],["WARN",S.warnings,"WARN"],["缺陷总数",issues.length],
+ ["装配位号",H.components.length],["制造问题",issues.filter(i=>i.module==="manufacturing").length],
+ ["引脚 PASS",S.netlist?.matched??"—"],["覆盖",D.coverage.complete?"完整":"不足"],
+ ["求解 · ms",S.total_solve_ms==null?"—":Math.round(S.total_solve_ms)]]){
+ const item=add($("kpis"),"div",k,"box");add(item,"b",v,c);
+}
+choices("module",D.ui.modules);
+function selectIssue(i){
+ selectedIssueId=i?.id;
+ text("selection",i?[i.id,i.rule_id,i.designators.join(", "),i.nets.join(", "),label(i.locations[0])].join("　"):"");
+ for(const row of $("issues").rows)row.classList.toggle("active",row.dataset.issue===selectedIssueId);
+}
+function table(){
+ const root=$("issues");root.replaceChildren();
+ for(const i of issues){
+  if(["severity","module"].some(k=>$(k).value&&$(k).value!==i[k]))continue;
+  if(!i.rule_id.toLowerCase().includes($("rule").value.toLowerCase()))continue;
+  if(![i.detail,i.rule_id,...i.designators,...i.nets,i.fix_hint].join(" ").toLowerCase().includes($("query").value.toLowerCase()))continue;
+  const row=add(root,"tr");row.dataset.issue=i.id;row.tabIndex=0;
+  row.classList.toggle("active",i.id===selectedIssueId);
+  add(row,"td",i.id+" ● "+i.severity,i.severity);
+  const rule=add(row,"td",i.rule_id);add(rule,"div",i.confidence,"muted");
+  add(row,"td",[...i.designators,...i.nets].join(" / ")||"—");
+  const cell=add(row,"td",i.detail),details=add(cell,"details");
+  add(details,"summary","修复建议");add(details,"div",i.fix_hint);
+  if(Object.keys(i.key_numbers).length)add(details,"small",JSON.stringify(i.key_numbers));
+  details.onclick=e=>e.stopPropagation();add(row,"td",label(i.locations[0]));
+  row.onclick=()=>jump(i);
+  row.onkeydown=e=>{if(e.target===row&&["Enter"," "].includes(e.key)){e.preventDefault();jump(i)}};
+ }
+ text("count","显示 "+root.rows.length+" / "+issues.length);text("empty",root.rows.length?"":"当前过滤无缺陷");
+}
+for(const id of ["severity","module","rule","query"])$(id).oninput=table;
+table();
+const [x0,y0,x1,y1]=H.board_bbox_mm,center=[(x0+x1)/2,(y0+y1)/2];
+const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+function plot(name,id,paint){
+ const canvas=$(id),ctx=canvas.getContext("2d"),tools=document.createElement("div");
+ canvas.before(tools);tools.className="bar";
+ const m=maps[name]={canvas,ctx,zoom:1,at:center,mirror:false,mark:null,hits:[],scale:1};
+ const flip=x=>m.mirror?x0+x1-x:x;
+ m.pos=([x,y])=>[m.w/2+(flip(x)-flip(m.at[0]))*m.scale,m.h/2-(y-m.at[1])*m.scale];
+ m.world=([x,y])=>[flip(flip(m.at[0])+(x-m.w/2)/m.scale),m.at[1]-(y-m.h/2)/m.scale];
+ m.line=(points,color,width=1,fill=null,dash=[])=>{
+  if(!points?.length)return;
+  ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...m.pos(p)):ctx.moveTo(...m.pos(p)));
+  if(fill){ctx.closePath();ctx.fillStyle=fill;ctx.fill("evenodd")}
+  ctx.setLineDash(dash);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();ctx.setLineDash([]);
+ };
+ m.dot=(p,r,color,ring=false)=>{
+  ctx.beginPath();ctx.arc(...m.pos(p),r,0,Math.PI*2);
+  if(ring){ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke()}else{ctx.fillStyle=color;ctx.fill()}
+ };
+ m.tag=(p,t,color="#fff",dy=-7)=>{const [a,b]=m.pos(p);ctx.fillStyle=color;ctx.fillText(t,a+5,b+dy)};
+ m.frame=()=>{for(const ring of H.outline_mm.length?H.outline_mm:[[[x0,y0],[x0,y1],[x1,y1],[x1,y0]]])
+  m.line([...ring,ring[0]],"#8ebac9",1)};
+ m.draw=()=>{
+  if(current!==name)return;
+  const d=Math.min(devicePixelRatio||1,2);m.w=canvas.clientWidth;m.h=canvas.clientHeight;
+  canvas.width=Math.round(m.w*d);canvas.height=Math.round(m.h*d);ctx.scale(d,d);
+  ctx.font="12px system-ui";ctx.imageSmoothingEnabled=false;
+  m.scale=Math.min((m.w-52)/Math.max(x1-x0,1),(m.h-52)/Math.max(y1-y0,1))*m.zoom;
+  m.hits=[];paint(m);
+  if(valid(m.mark)){
+   const [x,y]=m.pos(m.mark);m.dot(m.mark,12,"#ff6847",true);
+   ctx.fillStyle="#fff";ctx.fillRect(x-17,y,34,1);ctx.fillRect(x,y-17,1,34);
+  }
+ };
+ m.focus=(p,z=3)=>{m.at=valid(p)?p:center;m.mark=p;m.zoom=valid(p)?z:1;m.draw()};
+ const zoom=f=>{m.zoom=Math.min(120,Math.max(.35,m.zoom*f));m.draw()};
+ add(tools,"button","−").onclick=()=>zoom(.75);add(tools,"button","＋").onclick=()=>zoom(1.35);
+ add(tools,"button","复位").onclick=canvas.ondblclick=()=>m.focus(null);
+ add(tools,"small","PCB 坐标 · X 向右，Y 向上 · 拖动平移 / 滚轮缩放 / 双击复位");
+ canvas.onwheel=e=>{e.preventDefault();zoom(e.deltaY<0?1.2:1/1.2)};
+ let down=null,moved=false;
+ const offset=e=>[e.offsetX,e.offsetY];
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);down=offset(e);moved=false};
+ canvas.onpointermove=e=>{
+  const q=offset(e),p=m.world(q);
+  if(down&&distance(q,down)>2){
+   moved=true;m.at=[m.at[0]+(down[0]-q[0])*(m.mirror?-1:1)/m.scale,m.at[1]+(q[1]-down[1])/m.scale];
+   down=q;m.draw();
+  }
+  const hit=m.hits.find(h=>distance(m.pos(h.p),q)<=8);
+  text(id+"Read",m.read?.(p)||((hit?.title||"")+"　"+coord(hit?.p||p)));
+ };
+ canvas.onpointercancel=()=>down=null;
+ canvas.onpointerup=e=>{
+  down=null;if(moved)return;
+  const q=offset(e),p=m.world(q),hit=m.hits.find(h=>distance(m.pos(h.p),q)<=8);
+  m.click?.(p,hit);
+ };
+ return m;
+}
+window.addEventListener("resize",()=>maps[current]?.draw());
+const field=$("fieldSelect"),net=$("netSelect"),layer=$("layerSelect"),g=P.grid;
+const layerName=k=>String(k)==="1"?"TOP L1":String(k)==="2"?"BOTTOM L2":"L"+k;
+choices("netSelect",Object.keys(P.networks));
+const colors=["#440154","#482475","#414487","#355f8d","#2a788e","#21918c","#22a884","#44bf70","#7ad151","#bddf26","#fde725"];
+let gridValues=new Map(),unit="",digits=3;
+const heat=plot("physics","heat",m=>{
+ const temp=field.value==="delta_t",n=P.networks[net.value],data=temp?P.thermal:n;
+ const bad=!D.physics_status.solve_ok||!P.solve.converged||data?.solve?.converged===false;
+ const rows=temp?P.thermal.delta_t_cells:n?.[field.value==="j"?"current_density_cells":"voltage_cells"]?.[layer.value];
+ $("legend").hidden=true;gridValues.clear();
+ const msg=bad||!rows?"未收敛或无有效物理场，不渲染伪热图":!rows.length?"该层无活跃铜格（空数组）":"";
+ text("emptyField",msg);$("worst").disabled=!!msg&&!data?.worst_cell||bad;
+ if(msg)return;
+ const q=g.quantization,h=g.step_mm,[ox,oy]=g.origin_mm;
+ const [step,u,prec]=({drop:[q.voltage_mv,"mV",3],voltage:[q.voltage_mv/1000,"V",4],
+  j:[q.j_a_mm2,"A/mm²",3],delta_t:[q.delta_t_c,"°C",2]})[field.value];
+ unit=u;digits=prec;
+ let lo=Infinity,hi=-Infinity;
+ for(const [i,j,raw] of rows){
+  const v=field.value==="drop"?n.voltage_v*1000-raw*step:raw*step;
+  gridValues.set(i+j*g.nx,v);lo=Math.min(lo,v);hi=Math.max(hi,v);
+ }
+ const legend=$("legend");legend.hidden=false;legend.replaceChildren();
+ for(const s of [fmt(lo)+" "+unit,fmt((lo+hi)/2)+" · 步长 "+fmt(step)+(hi===lo?" · 0 跨度":""),fmt(hi)+" "+unit])add(legend,"span",s);
+ for(const [i,j] of rows){
+  const v=gridValues.get(i+j*g.nx),a=m.pos([ox+i*h,oy+(j+1)*h]),b=m.pos([ox+(i+1)*h,oy+j*h]);
+  m.ctx.fillStyle=colors[hi===lo?5:Math.round(10*(v-lo)/(hi-lo))];
+  m.ctx.fillRect(Math.round(a[0]),Math.round(a[1]),Math.max(1,Math.round(b[0])-Math.round(a[0])),Math.max(1,Math.round(b[1])-Math.round(a[1])));
+ }
+ m.frame();
+});
+heat.read=p=>{
+ if(!gridValues.size)return $("emptyField").textContent;
+ const [i,j]=p.map((v,k)=>Math.floor((v-g.origin_mm[k])/g.step_mm));
+ const v=i>=0&&j>=0&&i<g.nx&&j<g.ny?gridValues.get(i+j*g.nx):null;
+ const temp=field.value==="delta_t";
+ return coord(p)+" | "+(temp?"全板":layerName(layer.value))+" | "+field.selectedOptions[0].textContent+" "+
+  (v==null?"—":v.toFixed(digits)+" "+unit+(temp?" | T "+fmt(P.thermal.ambient_c+v)+" °C":""));
+};
+heat.click=p=>{
+ const candidates=issues.filter(i=>i.locations.length&&(field.value==="delta_t"?i.module==="thermal":
+  i.nets.includes(net.value)&&(!i.locations[0].layer_id||String(i.locations[0].layer_id)===layer.value)));
+ const d=i=>distance(p,xy(i.locations[0]));
+ selectIssue(candidates.sort((a,b)=>d(a)-d(b))[0]);heat.mark=p;heat.draw();text("heatRead",heat.read(p));
+};
+function fields(){
+ const old=layer.value;layer.replaceChildren();
+ const n=P.networks[net.value];
+ const layers=Object.keys(n?.voltage_cells||{});
+ choices("layerSelect",layers,layerName);
+ layer.value=layers.includes(old)?old:layers.find(k=>n.voltage_cells[k].length)||layers[0]||"";
+ net.disabled=layer.disabled=field.value==="delta_t";heat.mark=null;text("heatRead","");heat.draw();
+}
+field.onchange=net.onchange=fields;layer.onchange=()=>{heat.mark=null;text("heatRead","");heat.draw()};fields();
+$("worst").onclick=()=>{
+ const temp=field.value==="delta_t",row=temp?P.thermal:P.networks[net.value],cell=row?.worst_cell;
+ if(!cell)return;
+ if(!temp)layer.value=cell[0];
+ const p=cell.slice(-2).map((v,i)=>g.origin_mm[i]+(v+.5)*g.step_mm);
+ heat.focus(p,4);text("heatRead",heat.read(p));
+};
+const options={};
+for(const k of ["板框","铜岛","LVS","隔离与爬电","回流与缝合","丝印位号"]){
+ const l=add($("toggles"),"label"),input=add(l,"input");input.type="checkbox";input.checked=k!=="丝印位号";
+ options[k]=input;input.onchange=()=>fab.draw();add(l,"span",k);
+}
+const layerId=k=>({TOP:"1",BOTTOM:"2"})[k]||String(k);
+const allShapes=[...M.copper_islands,...M.stitching,...M.creepage_paths,...M.shorts,...M.opens,...M.isolation_bands];
+choices("fabLayer",[...new Set([...P.layers,...allShapes.flatMap(s=>s.layers||[s.layer]).filter(Boolean)].map(layerId))],layerName);
+choices("fabNet",[...new Set(allShapes.flatMap(s=>s.nets))].sort());
+const noSite="NO_VALID_STITCHING_SITE";
+let fabMessage=M.gerber_present?"生产包 · 铜岛 "+(M.lvs.islands??"未核验")+" / 短路 "+M.shorts.length+" / 开路 "+M.opens.length:
+ "未提供生产包（Gerber）— 仅显示规则几何 / 未执行反向 LVS";
+if(M.stitching.some(r=>r.stitching_reason===noSite)){
+ fabMessage+="　"+noSite;$("fabStatus").classList.add("danger");
+}
+if(M.vectors_deflate){
+ try{
+  const bytes=Uint8Array.from(atob(M.vectors_deflate),c=>c.charCodeAt(0));
+  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
+  M.vectors=await new Response(stream).json();
+  let x=0,y=0;
+  const point=([a,b])=>[x+=a,y+=b];
+  for(const shapes of M.vectors)for(const [i,item] of shapes.entries()){
+   shapes[i]=Array.isArray(item[0])?item.map(r=>r.map(point)):[...point(item),...point(item.slice(2)),item[4]];
+  }
+ }catch{fabMessage+="　浏览器无法解压铜轮廓，仅显示包围框"}
+}
+text("fabStatus",fabMessage);
+const fab=plot("manufacturing","fab",m=>{
+ const L=$("fabLayer").value,N=$("fabNet").value,on=k=>options[k].checked;
+ const visible=r=>(!N||r.nets?.includes(N))&&(!L||(!r.layer&&!r.layers?.length)||String(r.layer)===L||r.layers?.map(layerId).includes(L));
+ function mark(p,r,t){
+  const related=r.issue||issues.find(i=>i.module==="manufacturing"&&i.locations.some(l=>distance(p,xy(l))<.00001))?.id;
+  m.hits.push({p,issue:related,title:[t,r.rule_id,r.layer?"L"+r.layer:"",...(r.nets||[])].filter(Boolean).join(" · ")});
+ }
+ if(on("板框"))m.frame();
+ if(on("铜岛"))M.copper_islands.forEach((r,i)=>{
+  if(!visible(r))return;
+  const [a,b,c,d]=r.bbox_mm,col=["#41cfbb","#7ab3ff","#dbab68","#b399eb"][r.id%4];
+  m.ctx.globalAlpha=.52;
+  const vectors=M.vectors?.[i];
+  if(!vectors)m.line([[a,b],[a,d],[c,d],[c,b],[a,b]],col);
+  else for(const shape of vectors){
+   if(Array.isArray(shape[0])){
+    m.ctx.beginPath();
+    for(const ring of shape){
+     ring.forEach(([x,y],j)=>{const p=m.pos([x/1000,y/1000]);if(j)m.ctx.lineTo(...p);else m.ctx.moveTo(...p)});
+     m.ctx.closePath();
+    }
+    m.ctx.fillStyle=col;m.ctx.fill("evenodd");m.ctx.lineWidth=.5;m.ctx.strokeStyle=col;m.ctx.stroke();
+   }else{
+    const [x,y,u,v,w]=shape.map(n=>n/1000);
+    if(x===u&&y===v)m.dot([x,y],Math.max(.45,w*m.scale),col);
+    else {m.ctx.lineCap="round";m.line([[x,y],[u,v]],col,Math.max(.55,2*w*m.scale))}
+   }
+  }
+  m.ctx.globalAlpha=1;
+  if(m.zoom>3||N)m.tag([a,d],"#"+r.id,col);
+  mark([a,d],r,"铜岛 #"+r.id);
+ });
+ if(on("丝印位号"))for(const p of H.components)if(valid(xy(p)))m.tag(xy(p),p.ref);
+ if(on("LVS"))for(const type of ["shorts","opens"])for(const r of M[type].filter(visible)){
+  const pts=r.clusters.flat().filter(p=>!L||p[2]==="MULTI"||p[2]===layerName(L).split(" ")[0]).map(p=>p.slice(0,2));
+  const short=type==="shorts",col=short?"#ff615f":"#ff70df";
+  m.line(pts,col,2,null,short?[]:[5,4]);
+  for(const p of pts){
+   if(short){
+    const [x,y]=p,d=6/m.scale;
+    for(const dy of [d,-d])m.line([[x-d,y-dy],[x+d,y+dy]],col,2);
+   }else m.dot(p,5,col,true);
+   mark(p,r,"LVS");
+  }
+ }
+ if(on("隔离与爬电")){
+  for(const r of M.isolation_bands.filter(visible)){
+   m.line(r.polygon_mm,"#ffb95a",2,"#ffbe483d");
+   for(const p of r.polygon_mm)mark(p,r,"隔离带 "+r.id);
+  }
+  for(const ring of M.slots)m.line(ring,"#f6dfbf",1,"#081724");
+  for(const r of M.creepage_paths.filter(visible)){
+   const path=r.polyline_mm;m.line(path,"#fadb64",3);
+   for(const p of path){m.dot(p,3,"#fff");mark(p,r,"爬电 "+r.id)}
+   m.tag(path[0],"爬电 "+fmt(r.creepage_mm)+" / 要求 "+fmt(r.required_mm)+" · 间隙 "+fmt(r.clearance_mm)+" · 槽宽 "+fmt(r.slot_width_mm)+" mm");
+  }
+ }
+ if(on("回流与缝合"))for(const r of M.stitching.filter(visible)){
+  const [a,b]=r.crossing_points_mm,p=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  m.line([a,b],"#ff966c",3,null,[4,3]);mark(a,r,"回流缺口");mark(b,r,"回流缺口");
+  const angle=Math.atan2(b[1]-a[1],b[0]-a[0]);
+  for(const t of [angle-.5,angle+.5])m.line([b,[b[0]-9*Math.cos(t)/m.scale,b[1]-9*Math.sin(t)/m.scale]],"#ff966c",2);
+  if(r.stitching_reason===noSite)m.tag(p,noSite,"#ff6b68");
+  for(const pair of r.stitching_candidates){
+   const pts=[xy(pair.side_a),xy(pair.side_b)];m.line(pts,"#40ffc3",2);
+   pts.forEach((pt,j)=>{
+    const tag="pair "+pair.pair_id+" "+(j?"side_b":"side_a");
+    m.dot(pt,pair.diameter_mm*m.scale/2,"#59ffb4",true);m.tag(pt,tag);mark(pt,r,tag);
+   });
+  }
+ }
+ for(const i of issues.filter(i=>i.module==="manufacturing"&&visible(i))){
+  for(const l of i.locations)if(!L||!l.layer_id||String(l.layer_id)===L){
+   const p=xy(l);m.dot(p,5,"#ff6969",true);mark(p,{...i,issue:i.id,layer:l.layer_id},"缺陷");
+  }
+ }
+});
+fab.click=(p,h)=>{selectIssue(issues.find(i=>i.id===h?.issue));fab.mark=h?.p||p;fab.draw()};
+$("fabLayer").onchange=$("fabNet").onchange=()=>fab.draw();
+const parts=H.components,fitted=new Set(parts.filter(p=>!p.dnp).map(p=>p.ref));
+let selected=null,side="TOP",soldered=new Set(),memory=false,index=0,shown=[];
+const key="eprj3-signoff.hand-solder.v1:"+meta.bundle_id;
+function fallback(){memory=true;text("storage","本地存储不可用，本次进度不会保存")}
+try{
+ const raw=localStorage.getItem(key);
+ try{
+  const saved=JSON.parse(raw);
+  if(saved?.version===1&&Array.isArray(saved.soldered))soldered=new Set(saved.soldered.filter(r=>fitted.has(r)));
+ }catch{}
+}catch{fallback()}
+function progress(){
+ $("progress").max=Math.max(1,fitted.size);$("progress").value=soldered.size;
+ text("done","已焊 "+soldered.size+" / 应装 "+fitted.size);
+ if(!memory)try{localStorage.setItem(key,JSON.stringify({version:1,soldered:[...soldered]}))}catch{fallback()}
+}
+const partText=p=>[p.ref,p.ccode,p.value,p.footprint,p.dnp?"DNP":""].filter(Boolean).join("  ");
+const hand=plot("hand-solder","hand",m=>{
+ m.mirror=side==="BOTTOM";m.frame();
+ for(const p of parts){
+  if(!valid(xy(p))||p.side!==side)continue;
+  const active=selected===p,hit=shown.includes(p);
+  m.ctx.globalAlpha=active ? 1 : !hit ? .15 : p.dnp ? .6 : 1;
+  const col=active?"#ffe17c":p.dnp?"#acb3bc":soldered.has(p.ref)?"#4ceaba":"#a9c9dc";
+  const [a,b,c,d]=p.bbox_mm,[left,top]=m.pos([m.mirror?c:a,d]);
+  const w=Math.max(6,(c-a)*m.scale),h=Math.max(6,(d-b)*m.scale);
+  m.ctx.strokeStyle=col;m.ctx.lineWidth=active?2:1;m.ctx.strokeRect(left-2,top-2,w+4,h+4);
+  if(p.dnp){
+   m.ctx.save();m.ctx.beginPath();m.ctx.rect(left,top,w,h);m.ctx.clip();
+   for(let i=-h;i<w;i+=6){m.ctx.beginPath();m.ctx.moveTo(left+i,top+h);m.ctx.lineTo(left+i+h,top);m.ctx.stroke()}
+   m.ctx.restore();
+  }
+  for(const [x,y,u,v,angle] of p.pads){
+   m.ctx.save();m.ctx.translate(...m.pos([x,y]));m.ctx.rotate((m.mirror?1:-1)*angle*Math.PI/180);
+   m.ctx.fillStyle=p.dnp?"#8994a1":"#cf995c";
+   const pw=Math.max(2,u*m.scale),ph=Math.max(2,v*m.scale);
+   m.ctx.fillRect(-pw/2,-ph/2,pw,ph);m.ctx.restore();
+  }
+  if(p.pin1_mm){
+   m.line([xy(p),p.pin1_mm],col);m.dot(p.pin1_mm,3,"#ff675f");
+   if(active||m.zoom>2)m.tag(p.pin1_mm,"1","#ff968b");
+  }
+  if(active||m.zoom>1.5||w>18||parts.length<70||p.dnp||$("search").value&&hit)
+   m.tag(xy(p),p.ref+(p.dnp?" DNP":""),col);
+  if(active||m.zoom>5)m.tag(xy(p),p.value||p.ccode,col,12);
+  m.ctx.globalAlpha=1;
+ }
+});
+function near(p){
+ return parts.filter(r=>r.side===side&&valid(xy(r))).map(r=>{
+  const [a,b,c,d]=r.bbox_mm;
+  return [r,Math.hypot(Math.max(a-p[0],0,p[0]-c),Math.max(b-p[1],0,p[1]-d)),distance(xy(r),p)];
+ }).filter(r=>r[1]*hand.scale<8).sort((a,b)=>a[2]-b[2])[0]?.[0];
+}
+hand.read=p=>{const r=near(p);return r?partText(r)+" · "+coord(xy(r))+" · "+(r.rotation_deg==null?"—":(side==="BOTTOM"?180-r.rotation_deg:r.rotation_deg)+"°"):coord(p)};
+hand.click=p=>{const r=near(p);if(r)locate(r)};
+function locate(p){
+ selected=p;side=p.side;list();hand.focus(xy(p),4);
+ text("handRead",partText(p)+" · "+coord(xy(p)));
+ $("parts").querySelector(".active")?.scrollIntoView({block:"nearest"});
+}
+function list(){
+ text("side",side==="BOTTOM"?"BOTTOM 底视图（X 已镜像）":"TOP 顶视图");
+ $("sideBottom").classList.toggle("active",side==="BOTTOM");$("sideTop").classList.toggle("active",side==="TOP");
+ const filter=$("show").selectedIndex,q=$("search").value.toLowerCase();
+ shown=parts.filter(p=>partText(p).toLowerCase().includes(q)&&(!filter||(filter===1?!p.dnp&&!soldered.has(p.ref):p.dnp)));
+ const root=$("parts");root.replaceChildren();
+ for(const p of shown){
+  const r=add(root,"div","","part"+(p===selected?" active":"")+(p.dnp?" dnp":""));
+  const check=add(r,"input");check.type="checkbox";check.disabled=p.dnp;check.checked=!p.dnp&&soldered.has(p.ref);
+  check.onchange=()=>{if(check.checked)soldered.add(p.ref);else soldered.delete(p.ref);progress();list()};
+  add(r,"button",partText(p)+" · "+p.side).onclick=()=>locate(p);
+ }
+ if(!shown.length)add(root,"p","没有匹配的位号");hand.draw();
+}
+for(const s of ["Top","Bottom"])$("side"+s).onclick=()=>{side=s.toUpperCase();selected=null;hand.focus(null);list();text("handRead","")};
+$("show").onchange=$("search").oninput=()=>{index=0;selected=null;hand.mark=null;list();if($("search").value&&shown.length)locate(shown[0])};
+$("search").onkeydown=e=>{
+ if(!shown.length||!["ArrowUp","ArrowDown","Enter"].includes(e.key))return;
+ e.preventDefault();index=(index+shown.length+(e.key==="ArrowDown"?1:e.key==="ArrowUp"?-1:0))%shown.length;
+ locate(shown[index]);
+};
+$("clear").onclick=()=>{if(confirm("清除本板全部已焊记录？")){soldered.clear();progress();list()}};
+progress();list();
+let phase=U.stages[0];
+const power=plot("powerup","power",m=>{
+ m.frame();for(const p of parts)if(valid(xy(p)))m.dot(xy(p),2,"#70909a80");
+ for(const p of phase.testpoints)if(valid(xy(p))){
+  m.dot(xy(p),8,"#ffcf60",true);m.tag(xy(p),(p.ref||"")+" "+p.net);
+  m.hits.push({p:xy(p),title:p.net,point:p});
+ }
+});
+function probe(p){
+ text("powerRead",p.net+"　"+coord(xy(p)));
+ selectIssue(issues.find(i=>i.nets.includes(p.net)||i.designators.includes(p.ref)));
+ power.focus(xy(p),2);
+}
+power.click=(p,h)=>{if(h)probe(h.point)};
+function stage(g){
+ phase=g;
+ [...$("stages").children].forEach((node,n)=>{
+  node.classList.toggle("active",n===g.order);
+  node.querySelector("small").textContent=n===g.order?"正在查看 · 未实测":"未开始";
+ });
+ text("powerRead",g.id+"　"+(g.testpoints.map(p=>p.net+" "+coord(xy(p))).join(" / ")||"测点坐标待人工确认"));
+ power.focus(null);
+}
+text("powerBlock",U.blocked?"存在 ERROR：禁止上电":"");
+for(const g of U.stages){
+ const a=add($("stages"),"article");a.tabIndex=0;
+ add(a,"h2",g.id+"　"+g.title);add(a,"small");a.onclick=()=>stage(g);
+ a.onkeydown=e=>{if(e.target===a&&e.key==="Enter")stage(g)};
+ if(U.blocked)add(a,"b","　禁止上电","ERROR");
+ const show=v=>v?.length?v.join("、"):missing;
+ for(const s of g.steps.length?g.steps:[g]){
+  add(a,"p",s.id+" · 前置 "+show(s.require)+" / 安装 "+show(s.fit)+" / 禁装 "+show(s.do_not_fit));
+  for(const net of s.rails.length?s.rails:[missing]){
+   const v=s.values?.[net]||{};
+   const line=net+" · 电压 "+(v.voltage_v??missing)+" V / 容差 "+(v.tolerance_v??missing)+" V / 限流 "+(v.current_limit_a??missing)+" A";
+   add(a,"p",line,line.includes(missing)?"pending":"");
+  }
+ }
+ if(!g.testpoints.length)add(a,"p","测点坐标待人工确认","pending");
+ for(const p of g.testpoints)add(a,"button",(p.ref||missing)+"."+(p.pin||missing)+" / "+p.net+" "+coord(xy(p))+(p.manual_confirm_required?" · "+missing:"")).onclick=e=>{
+  e.stopPropagation();stage(g);probe(p);
+ };
+ add(a,"p","放行判据 "+show(g.verify)+(g.stop_on_fail?" · 不通过则立即断电":""));
+}
+for(const t of U.scope_tests)add($("scope"),"li",t);
+stage(phase);
+function jump(i){
+ selectIssue(i);
+ const l=i.locations[0],p=l&&xy(l);
+ if(["physics","thermal"].includes(i.module)){
+  field.value=i.module==="thermal"?"delta_t":/VIA|NECK/.test(i.rule_id)?"j":"drop";
+  const n=i.nets.find(k=>Object.hasOwn(P.networks,k));if(n)net.value=n;
+  fields();if(l?.layer_id&&[...layer.options].some(o=>o.value===String(l.layer_id)))layer.value=l.layer_id;
+  view("physics");heat.focus(p);
+ }else if(["manufacturing","return_path"].includes(i.module)){
+  $("fabLayer").value=$("fabNet").value="";view("manufacturing");fab.focus(p);
+ }else{
+  const part=parts.find(r=>i.designators.includes(r.ref));
+  if(part){$("search").value="";$("show").selectedIndex=0;view("hand-solder");locate(part);if(p)hand.focus(p)}
+ }
+}
+view("overview");
+text("block",U.blocked?"存在阻断性错误，禁止交付/上电":meta.status==="FAIL"?"签核未放行，禁止上电":"");
+window.__SIGNOFF_READY__=true;
+})().catch(()=>{document.getElementById("block").textContent="数据损坏，请重新 deliver"});
+</script></body></html>
