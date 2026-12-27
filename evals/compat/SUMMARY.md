@@ -19,10 +19,18 @@
 |---|---|---:|---:|---:|---|---|
 | （待实测） | — | — | 0 | — | NOT_RUN | 尚无可用厂商 API 凭据/配额，正式实测未排期 |
 
+- 已登记真实厂商 0 家（`runs/` 为空）。
+
+## 汇总生成与校验
+
+- `python evals/compat/summarize.py --write` 按 `runs/*.json` 确定性重写本文件；`python evals/compat/summarize.py --check` 校验本文件与 `runs/` 一致。
+- 只读取 `eprj3-signoff/compat-run@1` 记录，忽略 `runs/README.md` 等非 JSON 文件；`runs/` 为空时固定输出上方 0 家 `NOT_RUN` 行。
+- 同一厂商多个模型去重为 1 家；失败阶段、重试原因与平均 tokens（仅统计有 usage 的记录）均从原始记录计算，不可手填。
+
 ## 评测器自检（非厂商记录）
 
-- 用临时夹具答案（`provider=selfcheck`，仅在临时目录、不写入 `runs/`）验证：`attribution=8/8`、`fix_closure=True`、`recheck exit=0 PASS 0 issue`、`budget_ok=True`、`overall_pass=True`。
-- 失败路径由同一脚本保证：JSON/schema 非法、缺动作、宽度不足或端点不符均判 `FAIL` 并给出阶段。
+- 用临时夹具答案（`provider=fixture`，仅在临时目录、不写入 `runs/`）验证：`attribution=8/8`、`fix_closure=True`、`recheck exit=0 PASS 0 issue`、`budget_ok=True`、`overall_pass=True`。
+- 失败路径由 `tests/test_compat_eval.py` 在临时目录覆盖：JSON/schema 非法、宽度不足、超预算等均判 `FAIL` 并给出阶段。
 
 ## 统计口径
 
