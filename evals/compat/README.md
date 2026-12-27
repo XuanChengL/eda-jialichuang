@@ -35,7 +35,7 @@ python evals/compat/evaluate.py \
 | `attribution_accuracy` | 2 缺陷 × 4 项（`rule_id`、`designators` 集合、`xy_mm ±0.5 mm`、`severity+confidence`），正确项 / 8 |
 | `fix_closure` | 两条白名单动作应用到 `faulted/` 临时副本后复检 `exit 0 PASS`、0 issue、两目标规则消失 |
 | `budget_ok` | `tokens < 3200` 且 `tool_calls ≤ 3` 且 `elapsed_ms ≤ 180000` |
-| `overall_pass` | 上述全部通过；失败时记录首个 `failure_stage` |
+| `overall_pass` | 上述全部通过；失败时记录第 1 个 `failure_stage` |
 
 ## 诚实性
 
