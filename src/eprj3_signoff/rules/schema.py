@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import re
 
+from . import physics
 from .yaml_lite import RuleError, load
 
 
@@ -20,7 +21,6 @@ _FIELDS = {
     "testpoints": ("net ref", "pin"),
     "sequence": ("id", "after fit require verify"),
 }
-RESERVED = {"stackup", "thermal"}
 _SAFETY = {"led_overcurrent", "afe", "connectors", "polarity", "enable_pins", "interlocks"}
 _NETS = {"net", "from", "to", "input", "output", "reference_net", "ground_net"}
 _REFS = {"ref", "unique_zero_ohm_bridge", "opamp", "resistor", "capacitor", "driver_ref"}
@@ -381,7 +381,7 @@ def _manufacturing(data, check_ref, check_net):
 def _validate(data, project, pcb, sch):
     if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != 1:
         raise ValueError("必须声明整数 schema_version: 1")
-    extra = data.keys() - _FIELDS.keys() - RESERVED - _SAFETY - {
+    extra = data.keys() - _FIELDS.keys() - physics.SECTIONS - _SAFETY - {
         "schema_version", "board", "variant", "isolation_bands", "manufacturing"}
     if extra:
         raise UnknownField(sorted(extra)[0])
@@ -477,35 +477,8 @@ def _validate(data, project, pcb, sch):
     _safety(data, check_ref, check_net, check_pin, sch)
     _manufacturing(data, check_ref, check_net)
 
-    def extension(obj):
-        if isinstance(obj, list):
-            for item in obj:
-                extension(item)
-        elif isinstance(obj, dict):
-            for k, v in obj.items():
-                if k in _REFS or k.endswith("_ref"):
-                    check_ref(v)
-                elif k == "net" or k.endswith("_net"):
-                    check_net(v)
-                elif k == "driver_pin" and "driver_ref" in obj:
-                    check_pin(obj["driver_ref"], v)
-                elif k.endswith(("_a", "_v", "_mm", "_ohm", "_pf", "_oz")):
-                    _positive(v, k)
-                elif k in {"layer_count", "stages"} and (type(v) is not int or v < 1):
-                    raise ValueError(f"{k} 应为正整数")
-                elif isinstance(v, (list, dict)):
-                    extension(v)
-
-    for key in sorted(RESERVED.intersection(data)):
-        value = data[key]
-        if key in {"stackup", "thermal"}:
-            if not isinstance(value, dict):
-                raise ValueError(f"{key} 应为对象")
-            if key == "stackup" and value.get("unit", "auto") not in ("mil", "decimm", "auto", "unknown"):
-                raise ValueError("stackup.unit 无效")
-        else:
-            _rows(value, key)
-        extension(value)
+    if physics.SECTIONS.intersection(data):
+        physics.validate(data, check_ref, check_net, check_pin, pcb)
     return data
 
 

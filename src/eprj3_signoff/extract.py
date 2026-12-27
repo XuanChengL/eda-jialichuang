@@ -51,7 +51,7 @@ def _copper_record(r):
 
 
 _ELECTRICAL = {
-    "PCB": COPPER | {"VIA", "STRING", "LAYER", "LAYER_PHYS"},
+    "PCB": COPPER | {"VIA", "STRING", "LAYER", "LAYER_PHYS", "CANVAS"},
     "SYMBOL": {"PIN", "ATTR", "CANVAS"},
     "SCH_PAGE": {"CANVAS", "WIRE", "LINE", "BUS", "JUNCTION", "NO_CONNECT"},
 }

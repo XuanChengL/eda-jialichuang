@@ -123,6 +123,14 @@ def _cmd_reconcile(args: argparse.Namespace) -> int:
         if path.is_file() and path.suffix.lower() != ".eprj3":
             raise ValueError("请指定工程目录或 .eprj3 索引")
         index = find_project_index(path.parent if path.is_file() else path)
+        if checking and args.physics_out:
+            dest = args.physics_out.resolve()
+            if dest.is_dir() or not dest.parent.is_dir():
+                raise ValueError("无效物理场输出路径")
+            inputs = (index, args.bom, args.cpl, args.gerber, args.rules)
+            if dest.suffix.lower() in (".eprj3", ".epcb2", ".esch2", ".epan2") or any(
+                    f and f.exists() and dest.exists() and dest.samefile(f) for f in inputs):
+                raise ValueError("物理场输出不能覆盖工程或检查输入")
     except (OSError, ValueError) as exc:
         return _error(args, 2, "E_USAGE", str(exc))
     try:
@@ -227,6 +235,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_check.add_argument("--board", help="PCB 文档标题")
     p_check.add_argument("--rules", type=Path, help="受限 YAML 或 JSON 板级规则")
     p_check.add_argument("--gerber", type=Path, help="Gerber / Excellon ZIP 或目录")
+    p_check.add_argument("--physics-out", type=Path, help="导出 physics@1 稀疏电热网格 JSON")
     p_check.add_argument("--compact", action="store_true", help="省略实体表")
     p_check.add_argument("--max-issues", type=int, help="限制输出问题条数")
     p_check.add_argument("--require-coverage", action="store_true", help="覆盖不足时返回 4")

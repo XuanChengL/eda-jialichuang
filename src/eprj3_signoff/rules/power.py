@@ -8,8 +8,6 @@ import unicodedata
 from collections import defaultdict, deque
 from itertools import combinations
 
-from .schema import RESERVED
-
 _ZERO = re.compile(r"0+(?:\.0+)?(?:r0*|ω|ohms?|欧姆?)?")
 _EXCLUDE = re.compile(r"磁珠|珠|电感|采样|检流|分流|保险|熔断|bead|inductor|shunt|sense|fuse|current.?sampl|capacitor|电容")
 _VOLTAGE = re.compile(r"(?<!\d)([+-]?\d+(?:\.\d+)?)V(\d*)(?![A-Z0-9])", re.I)
@@ -89,7 +87,7 @@ class Power:
                 self.pads[pad["ref"]].append(pad)
         self.auto, self.links = set(), {}
         self.fitted = {ref for ref, parts in project.pcb.items() if not parts[0].dnp}
-        self.gaps = [f"{s} 仅校验配置，未执行专项判据" for s in sorted(RESERVED.intersection(rules))]
+        self.gaps = []
         self.configured = any(rules.get(k) for k in (
             "sources", "rails", "links", "converters", "mutex", "forbidden_paths",
             "sequence", "grounding"))

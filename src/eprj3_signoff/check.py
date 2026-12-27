@@ -7,6 +7,7 @@ from .netlist import pcb, sch
 from .netlist.compare import compare
 from .rules import circuit_safety, connectors, power as supply
 from .rules.schema import load_rules
+from .rules.physics import SECTIONS
 
 
 def complete(project, result, args):
@@ -28,6 +29,13 @@ def complete(project, result, args):
     coverage.update(connectors_checked=True, circuit_safety_rules=safety["configured"], bench_tests=bench)
     summary["manufacturing"] = manufacturing.analyze(
         project, board, rules, getattr(args, "gerber", None), issues, coverage, gaps)
+    coverage["power_integrity_checked"] = False
+    physics_warn = False
+    path = getattr(args, "physics_out", None)
+    if SECTIONS.intersection(rules) or path:
+        from .physics import analyze
+        summary["power_integrity"] = analyze(project, board, rules, issues, coverage, gaps, path)
+        physics_warn = bool(summary["power_integrity"].get("gaps"))
     counts = Counter(i["severity"] for i in issues)
     limit = args.max_issues
     summary.update(netlist=netlist, power=power, errors=counts["ERROR"], warnings=counts["WARN"],
@@ -38,10 +46,10 @@ def complete(project, result, args):
                     power_rules=power["configured"], gaps=gaps, unresolved=unresolved,
                     complete=not (gaps or unresolved))
     code = 0
-    if counts["ERROR"] or args.strict and counts["WARN"]:
+    if counts["ERROR"] or args.strict and (counts["WARN"] or physics_warn):
         code = 1
     elif args.require_coverage and not coverage["complete"]:
         code = 4
     result.update(board=board.board, power_sequence=stages, issues=issues[:limit],
-                  status="FAIL" if code else "WARN" if counts["WARN"] else "PASS")
+                  status="FAIL" if code else "WARN" if counts["WARN"] or physics_warn else "PASS")
     return code

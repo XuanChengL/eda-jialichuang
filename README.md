@@ -4,7 +4,7 @@
 
 面向嘉立创EDA专业版 `.eprj3` 文件夹工程的离线签核工具。打样前可用它核对原理图、PCB、采购表和贴装坐标表，检查引脚网络与供电选通冲突。参赛赛道为 **工具生态赛道**。
 
-> 已实现 M1-A、M1-B、M2-A1 双源网表互校、M2-A2 供电检查与分级推导、M2-A3 接插件/极性/LED/EN/AFE 与三值安全联锁。M2-B1 已支持生产包几何核验。M2-B2 的 2D 电热回流求解器、M3 交付与 Agent 接入仍在计划中。详见 [目标验收表](docs/目标验收表.md)。
+> 已实现 M1-A、M1-B、M2-A1 双源网表互校、M2-A2 供电检查与分级推导、M2-A3 接插件/极性/LED/EN/AFE 与三值安全联锁。M2-B1 已支持生产包几何核验。M2-B2 已支持按规则求解电热与回流。M3 交付与 Agent 接入仍在计划中。详见 [目标验收表](docs/目标验收表.md)。
 
 ## 要解决的问题
 
@@ -25,7 +25,7 @@
 | M2-A2 已实现 | 受限 YAML / JSON、零欧识别、互斥和禁通检查、分级依赖与测点映射 |
 | M2-A3 已实现 | 全板同封装接插件脚序与 180° 反插扫描、极性/光电偏置、LED 过流、EN 悬空/默认态、AFE 保护环/钳位/TIA/RC 与 Kleene 三值安全联锁 |
 | M2-B1 已实现 | Gerber 与 Excellon 实铜反向 LVS、过孔互校、隔离带、绕槽爬电、钢网与底层丝印检查 |
-| M2-B2 计划中 | 2D 有限体积 IR-Drop/热点温升与跨分割回流（非 3D FEM/CFD） |
+| M2-B2 已实现 | 2D 有限体积 IR-Drop/热点温升与跨分割回流（非 3D FEM/CFD） |
 | M3 计划中 | 离线手焊定位 HTML、分级上电验收表、MCU 引脚 C99 头文件、MCP 服务和 Agent Skill |
 
 ## 安装
@@ -109,7 +109,60 @@ sequence:
 
 `power_sequence` 是供复核的分级计划。依赖环、已确认的供电冲突或关键装配状态不明会阻断推导。电压、容差、限流分别来自 `voltage_v`、`tolerance_v`、`current_limit_a`，缺失时标为“待人工确认”。负载电流 `current_a` 不作为限流值使用。网络分配与静态低阻路径无法证明铜箔导通、实际反向电流和动态时序。请在实板上电前独立核实。
 
-`stackup`、`thermal` 当前只校验配置，专项求解计划在 M2-B2 实现，使用这些字段会标记覆盖缺口。
+#### 板级电热与回流检查
+
+M2-B2 是基于 2D 铜皮节点导纳网与一阶热扩散的板级快速近似物理场求解器（非 3D FEM/CFD）。用于筛查压降、载流瓶颈、热点和回流风险。负载、镀铜和散热条件需要对照实物核实。
+
+```bash
+eprj3-signoff check ./board --rules physics.yaml --physics-out fields.json --compact --json
+```
+
+以下为合成配置。按选板实际网络、位号与脚号替换。只需直流检查时可省略 `thermal` 和 `return_path`。
+
+```yaml
+schema_version: 1
+stackup: {unit: auto}
+rails:
+  - {net: SYS, voltage_v: 5.0, current_a: 0.4}
+power_integrity:
+  grid_step_mm: 0.5
+  max_nodes_per_net: 6000
+  via_plating_mm: 0.025
+  max_drop_pct: 5
+  sources:
+    - {net: SYS, ref: X1, pin: "1"}
+  loads:
+    - {net: SYS, ref: X2, pin: "1", current_a: 0.4}
+thermal: {ambient_c: 25, max_temp_rise_c: 40, max_temp_c: 85, electro_thermal_iterations: 1}
+return_path:
+  reference_net: REF
+  critical_nets: [CLK]
+  min_gap_mm: 0.5
+  stitching: {enabled: true, via_hole_mm: 0.30, via_diameter_mm: 0.60, clearance_mm: 0.25}
+```
+
+- 仅有 `rails` 时沿用供电拓扑检查，`coverage.power_integrity_checked=false`。可单列 `stackup` 检查层厚。按 `zIndex` 排序，排除阻焊膜，核对物理范围、标准板厚和铜厚。单位支持 `mil`、`decimm`（0.1 mm）、`auto` 和 `unknown`。无法裁决时阻断电热求解。未声明镀铜时按 0.025 mm 推断并提示。
+- `power_integrity.sources` 的 `voltage_v` 优先于电源轨电压。缺少明确源时尝试使用 `converters` 输出焊盘。缺负载时按该轨 `current_a` 均分到非源焊盘，标为推断。引脚不存在或网络不符返回 3。缺边界条件、超出节点预算、残差或电流守恒不合格时查看 `coverage.gaps`，不能将未求解的网当作通过。
+- 取实际 `POURED` 填充，扣除孔和禁布多边形，沿中心线步进保留细线与热焊盘辐条。各网和热场共用网格，按节点上限逐级粗化至 1.25 mm。格内接点、窄颈与铜边界有离散误差。以 20 °C 铜电阻率 1.724×10⁻⁸ Ω·m 为基准，Jacobi-PCG 默认相对容差 1e-5、最多 500 次。压降优先用 `max_drop_v`，否则默认额定电压的 5%。IPC-2221 默认温升 10 K，内外层系数 0.024/0.048，窄颈电流下限 0.1 A。可用 `via_current_limit_a` 设置单孔限值。
+- 热场仅叠加供电铜的焦耳热。默认环境 25 °C、双面对流 10 W/(m²·K)、铜和 FR4 面内热导率 385 和 0.30 W/(m·K)。默认单次，可用 2–3 次电热迭代。热点恒为 `INFERRED`，未计器件自发热、外壳和气流分布。缺板框时使用铜几何包围框并标记范围。
+- `return_path` 采样参考层实铜，可用 `critical_nets: [{net: CLK, reference_layer: 2, layers: [1]}]` 指定层。输出绕行、面积增量和最多两对候选孔位。无合法位置记 `NO_VALID_STITCHING_SITE`。落孔前复核另一侧参考铜连通性和制造规则。
+- 可按需追加以下独立规则。采样检查要求高、低两网均已求解。输入环路按两网最短铜路径和器件内直线闭合，取 XY 投影面积。
+
+```yaml
+kelvin_sense:
+  - id: monitor
+    resistor: R7
+    high_net: HI
+    low_net: LO
+    sense_high: {ref: X3, pin: "1"}
+    sense_low: {ref: X3, pin: "2"}
+    max_error_mv: 5
+    max_error_pct: 2
+hot_loops:
+  - {id: input, converter: X4, input_cap: C1, vin_net: SYS, gnd_net: REF, vin_pin: "1", switch_pin: "2", gnd_pin: "3", cap_pos_pin: "1", cap_neg_pin: "2", max_area_mm2: 50}
+```
+
+常规报告的 `summary.power_integrity` 含叠层、各网、热场与耗时。`--physics-out` 单独写出 `eprj3-signoff/physics@1`。按 `grid.origin_mm + ([ix, iy] + 0.5) × grid.step_mm` 定位格心。`voltage_cells`、`current_density_cells` 按层存储，`delta_t_cells` 为全板数组。每条 `[ix, iy, q]` 的整数 q 分别乘以 0.1 mV、0.001 A/mm² 或 0.01 °C。空层保留空数组。先检查 `solve.converged` 和覆盖缺口，再解读稀疏数据。
 
 #### 接插件与电路安全
 
