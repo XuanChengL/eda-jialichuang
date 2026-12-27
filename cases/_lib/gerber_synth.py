@@ -1,10 +1,10 @@
 """最小纯标准库 Gerber/Excellon 合成器（M4-P0 骨架）。
 
 从 ``.epcb2`` 的最小信息集合生成确定性制造包 ZIP：
-- 铜层：封装焊盘与世界坐标闪绘（GTL/GBL，以及 LINE 所在内层 G{n}L）
+- 铜层：封装焊盘与世界坐标闪绘（GTL/GBL），内层 LINE 与实心 POURED 区域（G{n}L）
 - 钢网层：顶层/底层非镀通孔 SMD 焊盘（GTP/GBP）
-- 外形层：由铜几何包围盒外扩 2 mm 生成的矩形 GKO
-- 钻孔：VIA 记录生成金属化圆孔 DRL（十进制坐标，METRIC）
+- 外形层：多环板框与具名槽孔，旧单环夹具沿用铜包围盒外扩 2 mm
+- 钻孔：VIA 金属化圆孔和独立 PAD 非金属化圆孔分文件输出（十进制坐标，METRIC）
 - 底层丝印：以简化单线字形合成居中的 STRING（GBO）
 
 已实现部分可供 ``casegen`` 的 ``regen_gerber`` 与 ``shrink_paste(ref/pin)`` 使用；
@@ -22,7 +22,7 @@ MIL = 0.0254
 BOTTOM_LAYER_IDS = {"2"}
 MULTI_LAYER_IDS = {"12"}
 
-# TODO(gerber_synth): PTH 焊盘孔/槽孔（G85）、POURED 填充、圆弧 ARC /
+# TODO(gerber_synth): PTH 焊盘孔/槽孔（G85）、非直线填充、圆弧 ARC /
 #                     多边形 POLY 铜皮，以及顶/底层阻焊层（GTS/GBS）。
 
 
@@ -297,7 +297,7 @@ def _aperture_spec(key: tuple) -> str:
     return f"{key[0]},{_fmt_num(key[1])}X{_fmt_num(key[2])}"
 
 
-def _render_gerber(flashes: list[dict], draws: list[dict]) -> bytes:
+def _render_gerber(flashes: list[dict], draws: list[dict], regions: list[str] | None = None) -> bytes:
     """把闪绘与走线渲染成 FSLAX46Y46 / MOMM 的确定性 Gerber 文本。"""
     apertures: dict[tuple, int] = {}
 
@@ -343,6 +343,8 @@ def _render_gerber(flashes: list[dict], draws: list[dict]) -> bytes:
             lines.append(f"D{code}*")
             lines.append(f"X{_coord(x1)}Y{_coord(y1)}D02*")
             lines.append(f"X{_coord(x2)}Y{_coord(y2)}D01*")
+    if regions:
+        lines.extend(regions)
     lines.append("M02*")
     return ("\n".join(lines) + "\n").encode("utf-8")
 
@@ -373,6 +375,10 @@ def _render_drill(holes: list[dict]) -> bytes:
 
 # Independent plotter glyphs on an 8-unit grid. Unknown characters occupy one box.
 _GLYPHS = {
+    "S": "876828070524648381602001", "I": "0888 4840 0080", "O": "602001072868878160",
+    "4": "60680383", "5": "880804648381602001", "6": "876828070120608385652504",
+    "7": "088820", "8": "2464876828070524012060818464", "0": "206081876828070120 0167",
+    "T": "0888 4840", "U": "080120608188", "-": "0484", "_": "0080", ".": "4050",
     "P": "00086887856404", "C": "8768280701266081", "B": "00086887766404 6483816000",
     "R": "00086887856404 4480", "E": "88080080 0464", "V": "084088",
     "1": "064840", "2": "0728688785040080", "J": "887872502001", "3": "072868878554 548381602001",
@@ -394,7 +400,10 @@ def _bottom_silk(pcb: dict) -> list[dict]:
             if char.isspace():
                 continue
             offset = (i - (len(text) - 1) / 2) * .92
-            for stroke in _GLYPHS.get(char, "0008888000").split():
+            glyph = _GLYPHS.get(char, "0008888000")
+            if char == "1" and body.get("fontFamily") == "Simplex":
+                glyph = "064840 0080"  # full baseline for the monospaced digit
+            for stroke in glyph.split():
                 previous = None
                 for x, y in zip(stroke[::2], stroke[1::2]):
                     dx = sign * height * (offset + .68 * (int(x) / 8 - .5))
@@ -408,11 +417,67 @@ def _bottom_silk(pcb: dict) -> list[dict]:
     return draws
 
 
+def _contour(path: list, scale: float) -> list[str]:
+    """Emit a single closed, straight-edged contour. Reject unsupported arcs."""
+    if (len(path) < 8 or len(path) % 2 or path[:2] != path[-2:]
+            or not all(isinstance(v, (int, float)) for v in path)):
+        raise ValueError("需要显式闭合的直线轮廓")
+    return [f"X{_coord(x * scale)}Y{_coord(y * scale)}D{2 if i == 0 else 1:02d}*"
+            for i, (x, y) in enumerate(zip(path[::2], path[1::2]))]
+
+
+def _profile(board: dict) -> bytes | None:
+    outlines = [(key, b) for (kind, key), (_, b) in board["rows"].items()
+                if kind == "POLY" and b.get("layerId") == 11 and b.get("polyType") == "BOARD_OUTLINE"]
+    if len(outlines) < 2:
+        return None  # Preserve byte-identical fixture archives without cutouts.
+    lines = ["%FSLAX46Y46*%", "%MOMM*%", "%LPD*%", "%ADD10C,0.1*%", "D10*"]
+    for key, body in outlines:
+        if not key.isascii() or not key.replace("_", "").isalnum():
+            raise ValueError("板框标识仅支持字母、数字和下划线")
+        lines.append(f"G04 BEGIN {key}*")
+        lines.extend(_contour(body["path"], MIL))
+        lines.append(f"G04 END {key}*")
+    return ("\n".join(lines + ["M02*"]) + "\n").encode("ascii")
+
+
+def _inner_regions(board: dict) -> dict[int, list[str]]:
+    layers = {}
+    for (kind, _), (_, body) in board["rows"].items():
+        if kind != "POURED":
+            continue
+        layer = int(body.get("layerId", 0))
+        if not 15 <= layer <= 46:
+            continue
+        for fill in body["pourFill"]:
+            if not fill["fill"]:
+                raise ValueError("内层仅支持实心填充")
+            lines = layers.setdefault(layer, [])
+            lines.append("G36*")
+            # POURED uses 10 mil units. A single region includes all its holes.
+            paths = fill["path"]
+            if not paths:
+                raise ValueError("内层实心填充缺少轮廓")
+            for path in paths if isinstance(paths[0], list) else [paths]:
+                lines.extend(_contour(path, 10 * MIL))
+            lines.append("G37*")
+    return layers
+
+
 def synthesize(pcb_path: str | Path) -> dict[str, bytes]:
     """从 .epcb2 生成 Gerber/Excellon 条目字典（名称 → bytes）。"""
     pcb = Path(pcb_path)
     docs = _load_docs(pcb)
     pads, lines, vias, standalone = _pads_for_pcb(pcb, docs)
+    board = next(d for d in docs if d["docType"] == "PCB")
+    npth = []
+    for pad in standalone:
+        hole = pad["hole"]
+        if hole and not pad["plated"]:
+            if hole.get("holeType") != "ROUND" or hole["width"] != hole["height"]:
+                raise ValueError("仅支持圆形非金属化孔")
+            npth.append(dict(x_mm=pad["x_mm"], y_mm=pad["y_mm"], hole_mm=hole["width"] * MIL))
+    standalone = [p for p in standalone if p["plated"] or not p["hole"]]
     stem = pcb.stem or "board"
 
     def is_smd(pad: dict) -> bool:
@@ -431,7 +496,7 @@ def synthesize(pcb_path: str | Path) -> dict[str, bytes]:
     bottom_draws = [ln for ln in lines if ln["layerId"] == 2]
 
     entries: dict[str, bytes] = {}
-    silk = _bottom_silk(next(d for d in docs if d["docType"] == "PCB"))
+    silk = _bottom_silk(board)
     if silk:
         entries[f"{stem}.GBO"] = _render_gerber([], silk)
     if top_flashes or top_draws:
@@ -439,16 +504,14 @@ def synthesize(pcb_path: str | Path) -> dict[str, bytes]:
     if bottom_flashes or bottom_draws:
         entries[f"{stem}.GBL"] = _render_gerber(bottom_flashes, bottom_draws)
 
-    inner_groups: dict[int, dict[str, list]] = {}
+    regions = _inner_regions(board)
+    inner_draws = {}
     for ln in lines:
-        layer_id = ln["layerId"]
-        if layer_id == 1 or layer_id == 2 or not 15 <= layer_id <= 46:
-            continue
-        group = inner_groups.setdefault(layer_id, {"flashes": [], "draws": []})
-        group["draws"].append(ln)
-    for layer_id, group in sorted(inner_groups.items()):
-        if group["draws"]:
-            entries[f"{stem}.G{layer_id - 13}L"] = _render_gerber([], group["draws"])
+        if 15 <= ln["layerId"] <= 46:
+            inner_draws.setdefault(ln["layerId"], []).append(ln)
+    for layer_id in sorted(regions.keys() | inner_draws.keys()):
+        entries[f"{stem}.G{layer_id - 13}L"] = _render_gerber(
+            [], inner_draws.get(layer_id, []), regions.get(layer_id))
 
     top_paste = [p for p in pads + standalone
                  if p["layer"] in ("TOP",) and is_smd(p)]
@@ -481,8 +544,10 @@ def synthesize(pcb_path: str | Path) -> dict[str, bytes]:
         {"x1": rect[2][0], "y1": rect[2][1], "x2": rect[3][0], "y2": rect[3][1], "width": 0.1},
         {"x1": rect[3][0], "y1": rect[3][1], "x2": rect[0][0], "y2": rect[0][1], "width": 0.1},
     ]
-    entries[f"{stem}.GKO"] = _render_gerber([], outline_draws)
+    entries[f"{stem}.GKO"] = _profile(board) or _render_gerber([], outline_draws)
 
+    if npth:
+        entries[f"{stem}-NPTH.DRL"] = _render_drill(npth)
     holes = [via for via in vias if via["hole_mm"] > 0]
     if holes:
         entries[f"{stem}.DRL"] = _render_drill(holes)

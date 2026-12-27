@@ -1,0 +1,1102 @@
+{
+  "variants": [
+    {
+      "id": "F3-01",
+      "title": "隔离带内增加异网过孔",
+      "group": "F3",
+      "ops": [
+        {
+          "op": "add_via",
+          "file": "pcb",
+          "net": "3V3",
+          "x_mm": 36.5,
+          "y_mm": 42,
+          "hole_mm": 0.3,
+          "dia_mm": 0.6
+        },
+        {
+          "op": "regen_gerber"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "ISO_BAND_INTRUSION:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "forbid_rules": [
+          "DRILL_VIA_MISMATCH"
+        ],
+        "evidence_contains": {
+          "ISO_BAND_INTRUSION": {
+            "kind": "VIA",
+            "xy_mm": [
+              36.5,
+              42
+            ],
+            "band": "ISO_BAND_MAIN"
+          }
+        },
+        "status": "FAIL",
+        "counts": {
+          "errors": 1,
+          "warnings": 1
+        },
+        "coverage_complete": true,
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED",
+          "ISO_BAND_INTRUSION:ERROR:CONFIRMED"
+        ]
+      }
+    },
+    {
+      "id": "F3-02",
+      "title": "U2 本体下增加异网过孔",
+      "group": "F3",
+      "ops": [
+        {
+          "op": "add_via",
+          "file": "pcb",
+          "net": "3V3",
+          "x_mm": 36.5,
+          "y_mm": 26,
+          "hole_mm": 0.3,
+          "dia_mm": 0.6
+        },
+        {
+          "op": "regen_gerber"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "ISO_BAND_INTRUSION:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "forbid_rules": [
+          "DRILL_VIA_MISMATCH"
+        ],
+        "evidence_contains": {
+          "ISO_BAND_INTRUSION": {
+            "kind": "VIA",
+            "xy_mm": [
+              36.5,
+              26
+            ],
+            "band": "ISO_BAND_MAIN"
+          }
+        },
+        "status": "FAIL",
+        "counts": {
+          "errors": 1,
+          "warnings": 1
+        },
+        "coverage_complete": true,
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED",
+          "ISO_BAND_INTRUSION:ERROR:CONFIRMED"
+        ]
+      }
+    },
+    {
+      "id": "F3-03",
+      "title": "仅去除隔离铣槽，保留禁铜带",
+      "group": "F3",
+      "ops": [
+        {
+          "op": "gerber_op",
+          "action": "drop_slot",
+          "slot": "SLOT_ISO"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "CREEPAGE_VIOLATION:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "forbid_rules": [
+          "CLEARANCE_VIOLATION"
+        ],
+        "evidence_contains": {
+          "CREEPAGE_VIOLATION": {
+            "creepage_mm": 7,
+            "minimum_mm": 12,
+            "band": "ISO_BAND_MAIN"
+          }
+        },
+        "status": "FAIL",
+        "counts": {
+          "errors": 1,
+          "warnings": 1
+        },
+        "coverage_complete": true,
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED",
+          "CREEPAGE_VIOLATION:ERROR:CONFIRMED"
+        ]
+      }
+    },
+    {
+      "id": "F3-04",
+      "title": "将净距下限收紧到 8 mm",
+      "group": "F3",
+      "ops": [
+        {
+          "op": "yaml_patch",
+          "file": "rules",
+          "path": "isolation_bands.0.min_clearance_mm",
+          "value": 8.0
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "CLEARANCE_VIOLATION:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "CLEARANCE_VIOLATION": {
+            "clearance_mm": 7,
+            "minimum_mm": 8,
+            "band": "ISO_BAND_MAIN"
+          }
+        },
+        "status": "FAIL",
+        "counts": {
+          "errors": 1,
+          "warnings": 1
+        },
+        "coverage_complete": true,
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED",
+          "CLEARANCE_VIOLATION:ERROR:CONFIRMED"
+        ]
+      }
+    },
+    {
+      "id": "F3-05",
+      "title": "24V_BUS 主干缩至 0.45 mm",
+      "group": "F3",
+      "ops": [
+        {
+          "op": "resize_line",
+          "file": "pcb",
+          "net": "24V_BUS",
+          "width_mm": 0.45,
+          "nth": 1
+        },
+        {
+          "op": "regen_gerber"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "IPC2221_NECK_BOTTLENECK:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "forbid_rules": [
+          "IR_DROP_EXCEEDED",
+          "THERMAL_HOTSPOT_EXCEEDED"
+        ],
+        "evidence_contains": {
+          "IPC2221_NECK_BOTTLENECK": {
+            "net": "24V_BUS",
+            "width_mm": 0.45,
+            "current_a": 1.5,
+            "required_width_mm": 0.52547256
+          }
+        },
+        "status": "FAIL",
+        "counts": {
+          "errors": 1,
+          "warnings": 1
+        },
+        "coverage_complete": true,
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED",
+          "IPC2221_NECK_BOTTLENECK:ERROR:CONFIRMED"
+        ]
+      }
+    },
+    {
+      "id": "F3-06",
+      "title": "5V_SYS 主干缩至 0.20 mm",
+      "group": "F3",
+      "ops": [
+        {
+          "op": "resize_line",
+          "file": "pcb",
+          "net": "5V_SYS",
+          "width_mm": 0.2,
+          "nth": 0
+        },
+        {
+          "op": "resize_line",
+          "file": "pcb",
+          "net": "5V_SYS",
+          "width_mm": 0.2,
+          "nth": 1
+        },
+        {
+          "op": "resize_line",
+          "file": "pcb",
+          "net": "5V_SYS",
+          "width_mm": 0.2,
+          "nth": 2
+        },
+        {
+          "op": "regen_gerber"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "IR_DROP_EXCEEDED:ERROR:CONFIRMED",
+          "IPC2221_NECK_BOTTLENECK:ERROR:CONFIRMED",
+          "THERMAL_HOTSPOT_EXCEEDED:ERROR:INFERRED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "IR_DROP_EXCEEDED": {
+            "net": "5V_SYS",
+            "limit_mv": 250,
+            "max_drop_mv": 294.06733
+          },
+          "THERMAL_HOTSPOT_EXCEEDED": {
+            "max_delta_t_c": 94.243429
+          },
+          "IPC2221_NECK_BOTTLENECK": {
+            "net": "5V_SYS",
+            "width_mm": 0.2,
+            "current_a": 3
+          }
+        },
+        "status": "FAIL",
+        "counts": {
+          "errors": 5,
+          "warnings": 1
+        },
+        "coverage_complete": true,
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED",
+          "IR_DROP_EXCEEDED:ERROR:CONFIRMED",
+          "IPC2221_NECK_BOTTLENECK:ERROR:CONFIRMED",
+          "THERMAL_HOTSPOT_EXCEEDED:ERROR:INFERRED"
+        ]
+      }
+    },
+    {
+      "id": "F3-07",
+      "title": "将允许温升收紧到 0.5 °C",
+      "group": "F3",
+      "ops": [
+        {
+          "op": "yaml_add",
+          "file": "rules",
+          "path": "thermal",
+          "key": "max_temp_rise_c",
+          "value": 0.5
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "THERMAL_HOTSPOT_EXCEEDED:ERROR:INFERRED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "THERMAL_HOTSPOT_EXCEEDED": {
+            "max_delta_t_c": 9.619631
+          }
+        },
+        "status": "FAIL",
+        "counts": {
+          "errors": 1,
+          "warnings": 1
+        },
+        "coverage_complete": true,
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED",
+          "THERMAL_HOTSPOT_EXCEEDED:ERROR:INFERRED"
+        ]
+      }
+    },
+    {
+      "id": "F3-08",
+      "title": "5V_SYS 四个并联孔仅留一个",
+      "group": "F3",
+      "ops": [
+        {
+          "op": "drop_record",
+          "file": "pcb",
+          "kind": "VIA",
+          "pred": {
+            "netName": "5V_SYS",
+            "centerX": 295.27559,
+            "centerY": 519.68504
+          }
+        },
+        {
+          "op": "drop_record",
+          "file": "pcb",
+          "kind": "VIA",
+          "pred": {
+            "netName": "5V_SYS",
+            "centerX": 295.27559,
+            "centerY": 622.04724
+          }
+        },
+        {
+          "op": "drop_record",
+          "file": "pcb",
+          "kind": "VIA",
+          "pred": {
+            "netName": "5V_SYS",
+            "centerX": 374.01575,
+            "centerY": 519.68504
+          }
+        },
+        {
+          "op": "regen_gerber"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "VIA_CURRENT_OVERLOAD:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "VIA_CURRENT_OVERLOAD": {
+            "net": "5V_SYS",
+            "current_a": 3,
+            "via_coord_mm": [
+              9.5,
+              15.8
+            ]
+          }
+        },
+        "status": "FAIL",
+        "counts": {
+          "errors": 1,
+          "warnings": 1
+        },
+        "coverage_complete": true,
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED",
+          "VIA_CURRENT_OVERLOAD:ERROR:CONFIRMED"
+        ]
+      }
+    },
+    {
+      "id": "F3-09",
+      "title": "USART1_TX 改道跨越逻辑槽",
+      "group": "F3",
+      "ops": [
+        {
+          "op": "drop_record",
+          "file": "pcb",
+          "kind": "LINE",
+          "pred": {
+            "netName": "USART1_TX"
+          }
+        },
+        {
+          "op": "add_line",
+          "file": "pcb",
+          "layer": 1,
+          "net": "USART1_TX",
+          "width_mm": 0.25,
+          "points": [
+            [
+              10,
+              34
+            ],
+            [
+              13,
+              32.8
+            ],
+            [
+              13,
+              26
+            ],
+            [
+              27,
+              26
+            ],
+            [
+              27,
+              34
+            ]
+          ]
+        },
+        {
+          "op": "regen_gerber"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "RETURN_PATH_SPLIT_CROSSING:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "RETURN_PATH_SPLIT_CROSSING": {
+            "net": "USART1_TX",
+            "detour_ratio": 8.962058,
+            "stitching_candidates": [
+              {
+                "pair_id": 1,
+                "side_a": {
+                  "x_mm": 12.25,
+                  "y_mm": 26.75
+                },
+                "side_b": {
+                  "x_mm": 15.65,
+                  "y_mm": 26.75
+                }
+              },
+              {
+                "pair_id": 2,
+                "side_a": {
+                  "x_mm": 12.25,
+                  "y_mm": 27
+                },
+                "side_b": {
+                  "x_mm": 15.65,
+                  "y_mm": 27
+                }
+              }
+            ]
+          }
+        },
+        "status": "FAIL",
+        "counts": {
+          "errors": 1,
+          "warnings": 1
+        },
+        "coverage_complete": true,
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED",
+          "RETURN_PATH_SPLIT_CROSSING:ERROR:CONFIRMED"
+        ]
+      }
+    },
+    {
+      "id": "F3-10",
+      "title": "仅去除逻辑槽，信号仍绕行",
+      "group": "F3",
+      "ops": [
+        {
+          "op": "gerber_op",
+          "action": "drop_slot",
+          "slot": "SLOT_LOGIC"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "must_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "forbid_rules": [
+          "RETURN_PATH_SPLIT_CROSSING",
+          "CREEPAGE_VIOLATION"
+        ],
+        "status": "WARN",
+        "counts": {
+          "errors": 0,
+          "warnings": 1
+        },
+        "coverage_complete": true,
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED"
+        ]
+      }
+    },
+    {
+      "id": "F3-11",
+      "title": "R_PU 改为零欧旁路",
+      "group": "F3",
+      "ops": [
+        {
+          "op": "attr",
+          "file": "sch",
+          "ref": "R_PU",
+          "set": {
+            "Value": "0R"
+          }
+        },
+        {
+          "op": "attr",
+          "file": "pcb",
+          "ref": "R_PU",
+          "set": {
+            "Value": "0R"
+          }
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "INTERLOCK_BYPASSED:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "INTERLOCK_BYPASSED": {
+            "forbidden_tie": "24V_BUS",
+            "faults": [
+              "R_PU 未提供安全默认偏置"
+            ]
+          }
+        },
+        "status": "FAIL",
+        "counts": {
+          "errors": 1,
+          "warnings": 1
+        },
+        "coverage_complete": true,
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED",
+          "INTERLOCK_BYPASSED:ERROR:CONFIRMED"
+        ]
+      }
+    },
+    {
+      "id": "F3-12",
+      "title": "D_Z2 不装，要求覆盖完整",
+      "group": "F3",
+      "ops": [
+        {
+          "op": "attr",
+          "file": "sch",
+          "ref": "D_Z2",
+          "set": {
+            "DNP": true
+          }
+        },
+        {
+          "op": "attr",
+          "file": "pcb",
+          "ref": "D_Z2",
+          "set": {
+            "DNP": true
+          }
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}",
+        "--require-coverage"
+      ],
+      "expect": {
+        "exit_code": 4,
+        "must_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "coverage_complete": false,
+        "status": "FAIL",
+        "counts": {
+          "errors": 0,
+          "warnings": 1
+        },
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED"
+        ],
+        "stdout_json_pointer_ok": [
+          "/coverage/gaps/0"
+        ]
+      }
+    },
+    {
+      "id": "F3-13",
+      "title": "R_PU 不装，低有效使能脚悬空",
+      "group": "F3",
+      "ops": [
+        {
+          "op": "attr",
+          "file": "sch",
+          "ref": "R_PU",
+          "set": {
+            "DNP": true
+          }
+        },
+        {
+          "op": "attr",
+          "file": "pcb",
+          "ref": "R_PU",
+          "set": {
+            "DNP": true
+          }
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "EN_FLOATING:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "EN_FLOATING": {
+            "enable_net": "PWR_EN",
+            "pin": "3"
+          }
+        },
+        "status": "FAIL",
+        "counts": {
+          "errors": 2,
+          "warnings": 1
+        },
+        "coverage_complete": true,
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED",
+          "EN_FLOATING:ERROR:CONFIRMED",
+          "INTERLOCK_BYPASSED:ERROR"
+        ]
+      }
+    },
+    {
+      "id": "F3-14",
+      "title": "R_PU 供电端误接地",
+      "group": "F3",
+      "ops": [
+        {
+          "op": "set_pad_net",
+          "file": "pcb",
+          "ref": "R_PU",
+          "pin": "1",
+          "net": "GND"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "EN_DEFAULT_STATE_UNSAFE:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "EN_DEFAULT_STATE_UNSAFE": {
+            "level": "low",
+            "default": "on",
+            "safe_default": "off",
+            "pull_targets": {
+              "R_PU": "GND"
+            }
+          }
+        },
+        "status": "FAIL",
+        "counts": {
+          "errors": 5,
+          "warnings": 1
+        },
+        "coverage_complete": false,
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED",
+          "EN_DEFAULT_STATE_UNSAFE:ERROR:CONFIRMED",
+          "NETLIST_SCH_PCB_MISMATCH:ERROR",
+          "INTERLOCK_BYPASSED:ERROR",
+          "GERBER_LVS_SHORT:ERROR",
+          "GERBER_LVS_OPEN:ERROR"
+        ]
+      }
+    },
+    {
+      "id": "F3-15",
+      "title": "取消底层丝印光绘镜像",
+      "group": "F3",
+      "ops": [
+        {
+          "op": "gerber_op",
+          "action": "unmirror_gbo"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "SILK_EXPORT_ORIENTATION_MISMATCH:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "SILK_EXPORT_ORIENTATION_MISMATCH": {
+            "text": "RS485-ISO REV1.0"
+          }
+        },
+        "status": "FAIL",
+        "counts": {
+          "errors": 20,
+          "warnings": 1
+        },
+        "coverage_complete": true,
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED",
+          "SILK_EXPORT_ORIENTATION_MISMATCH:ERROR:CONFIRMED"
+        ]
+      }
+    },
+    {
+      "id": "F3-16",
+      "title": "U1 贴装角度偏转 90°",
+      "group": "F3",
+      "ops": [
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "U1"
+          },
+          "set": {
+            "Rotation": 90
+          }
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}",
+        "--cpl",
+        "{cpl}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "CPL_ROTATION_DRIFT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "CPL_ROTATION_DRIFT": {
+            "expected": 0,
+            "observed": 90,
+            "residual_deg": 90
+          }
+        },
+        "status": "FAIL",
+        "counts": {
+          "errors": 1,
+          "warnings": 1
+        },
+        "coverage_complete": true,
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED",
+          "CPL_ROTATION_DRIFT:ERROR:CONFIRMED"
+        ]
+      }
+    },
+    {
+      "id": "F3-17",
+      "title": "钻孔文件缺少一枚 5V_SYS 过孔",
+      "group": "F3",
+      "ops": [
+        {
+          "op": "gerber_op",
+          "action": "drop_drill",
+          "index": 1
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "DRILL_VIA_MISMATCH:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "evidence_contains": {
+          "DRILL_VIA_MISMATCH": {
+            "xy_mm": [
+              7.5,
+              13.2
+            ],
+            "diameter_mm": 0.3
+          }
+        },
+        "status": "FAIL",
+        "counts": {
+          "errors": 1,
+          "warnings": 1
+        },
+        "coverage_complete": true,
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED",
+          "DRILL_VIA_MISMATCH:ERROR:CONFIRMED"
+        ]
+      }
+    },
+    {
+      "id": "F3-18",
+      "title": "联锁动态未验证，普通与严格对照",
+      "group": "F3",
+      "ops": [],
+      "cmd": [
+        {
+          "name": "check",
+          "argv": [
+            "check",
+            "{proj}",
+            "--rules",
+            "{rules}",
+            "--json",
+            "--compact",
+            "--bom",
+            "{bom}",
+            "--cpl",
+            "{cpl}",
+            "--gerber",
+            "{gerber}",
+            "--require-coverage"
+          ],
+          "expect": {
+            "exit_code": 0,
+            "status": "WARN",
+            "counts": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "exact_rules": [
+              "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED"
+            ],
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "coverage_complete": true,
+            "must_rules": [
+              "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED"
+            ]
+          }
+        },
+        {
+          "name": "strict",
+          "argv": [
+            "check",
+            "{proj}",
+            "--rules",
+            "{rules}",
+            "--json",
+            "--compact",
+            "--bom",
+            "{bom}",
+            "--cpl",
+            "{cpl}",
+            "--gerber",
+            "{gerber}",
+            "--require-coverage",
+            "--strict"
+          ],
+          "expect": {
+            "exit_code": 1,
+            "status": "FAIL",
+            "counts": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "exact_rules": [
+              "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED"
+            ],
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "coverage_complete": true,
+            "must_rules": [
+              "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

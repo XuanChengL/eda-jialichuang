@@ -1477,6 +1477,20 @@ def _gerber_op(root: Path, path: Path, action: str, op: dict) -> None:
         ziputil.write_deterministic(path, entries)
         return
 
+    if action == "drop_slot" and "slot" in op:
+        slot = op["slot"]
+        if not isinstance(slot, str) or not re.fullmatch(r"SLOT_[A-Za-z0-9_]+", slot):
+            raise CasegenError("drop_slot.slot 必须是 SLOT_ 开头的具名槽")
+        entry = _find_zip_entry(names, "GKO")
+        text = entries[entry].decode("ascii")
+        pattern = rf"^G04 BEGIN {slot}\*\r?\n(?:X-?\d+Y-?\d+D0[12]\*\r?\n)+G04 END {slot}\*\r?\n"
+        text, count = re.subn(pattern, "", text, flags=re.MULTILINE)
+        if count != 1:
+            raise CasegenError(f"{entry}: {slot} 匹配 {count} 次，期望 1 次")
+        entries[entry] = text.encode("ascii")
+        ziputil.write_deterministic(path, entries)
+        return
+
     if action in ("drop_slot", "drop_drill", "shift_drill"):
         entry = _drill_entry(names)
         text = entries[entry].decode("utf-8-sig")

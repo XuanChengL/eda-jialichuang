@@ -8,7 +8,7 @@
 |---|---|---|---|
 | 1 | [`case1_555_typec_lamp/`](case1_555_typec_lamp/README.md) | 锂电池供电、Type-C 充电的 555 呼吸灯板（2 层，50×35 mm，19 个位号）。good 0 ERROR / 0 WARN / exit 0；48 条变体覆盖四表对账、网表、电源、接插件、极性与制造物理；覆盖 49/69 冻结规则（+审计 WARN `BOM_DNP_UNKNOWN`） | 完成（`3cf9263`） |
 | 2 | [`case2_afe_tia_2layer/`](case2_afe_tia_2layer/README.md) | 2 层光电跨阻前端（40×30 mm，22 个位号）。保护环、钳位、TIA 反馈、两级 RC、Kelvin 取样、丝印与钢网。基线 0 ERROR / 0 WARN，12 个变体覆盖 10/69 条规则 | 本地复跑通过 |
-| 3 | `case3_mcu_iso_4layer/` | 4 层 MCU + 隔离接口板（70×50 mm，42 个器件）：隔离带侵入、绕槽爬电、背面丝印镜像、窄线载流、压降/热点/过孔/回流/Kelvin/热环路；good 保留唯一如实 `INTERLOCK_DYNAMIC_UNVERIFIED` WARN | 待建 |
+| 3 | [`case3_mcu_iso_4layer/`](case3_mcu_iso_4layer/README.md) | 4 层 MCU 与隔离 RS-485 接口（70×50 mm，42 个实装位号）。隔离带、绕槽爬电、丝印、电源完整性、回流与联锁。基线 0 ERROR / 1 WARN，18 个变体覆盖 15/69 条规则 | 本地复跑通过，联锁动态待实测 |
 | 4 | `case4_malformed_inputs/` | 异常与畸形输入夹具（58 条）：缺文件、坏 YAML/CSV、损坏记录、参数异常，统一 `exit 2/3/4`，0 处 exit 5 / 0 处 Traceback | 待建 |
 | — | [`compat_bench/`](compat_bench/README.md) | 多厂商兼容基准：30×20 mm 四层、2 电源域，`good/` 与 `faulted/` 恰好差两处缺陷（`POWER_PATH_DISCONNECTED` + `IPC2221_NECK_BOTTLENECK`），canonical `add_trace`/`resize_trace` 后复检 PASS；good 0/0、faulted 2/2、deliver 70.9 KB、gcc PASS | 完成 |
 

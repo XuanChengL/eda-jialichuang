@@ -1,0 +1,132 @@
+{
+  "cmd": [
+    {
+      "name": "reconcile",
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--json",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "status": "PASS",
+        "counts": {
+          "errors": 0,
+          "warnings": 0
+        },
+        "exact_rules": [],
+        "stderr_not_contains": [
+          "Traceback"
+        ]
+      }
+    },
+    {
+      "name": "reconcile_xlsx",
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--bom",
+        "{bom_xlsx}",
+        "--cpl",
+        "{cpl_xlsx}",
+        "--json",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "status": "PASS",
+        "counts": {
+          "errors": 0,
+          "warnings": 0
+        },
+        "exact_rules": [],
+        "stderr_not_contains": [
+          "Traceback"
+        ]
+      }
+    },
+    {
+      "name": "check",
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--gerber",
+        "{gerber}",
+        "--require-coverage"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "status": "WARN",
+        "counts": {
+          "errors": 0,
+          "warnings": 1
+        },
+        "exact_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED"
+        ],
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "coverage_complete": true,
+        "must_rules": [
+          "INTERLOCK_DYNAMIC_UNVERIFIED:WARN:INFERRED"
+        ]
+      }
+    },
+    {
+      "name": "deliver",
+      "argv": [
+        "deliver",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--gerber",
+        "{gerber}",
+        "--out",
+        "{out}",
+        "--json"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "status": "WARN",
+        "schema": "eprj3-signoff/deliver@1",
+        "stderr_not_contains": [
+          "Traceback"
+        ]
+      }
+    },
+    {
+      "name": "gcc",
+      "argv": [
+        "gcc",
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-pedantic",
+        "-Werror",
+        "-fsyntax-only",
+        "{out}/board_pins.h"
+      ],
+      "expect": {
+        "exit_code": 0
+      }
+    }
+  ]
+}

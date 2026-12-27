@@ -1,0 +1,18 @@
+{
+  "name": "case3_mcu_iso_4layer",
+  "boards": {
+    "d8fecbab6f": {
+      "name": "ISO4"
+    }
+  },
+  "pcbs": {
+    "515df0f175": {
+      "board": "d8fecbab6f"
+    }
+  },
+  "schematics": {
+    "df0ad6e438": {
+      "board": "d8fecbab6f"
+    }
+  }
+}
