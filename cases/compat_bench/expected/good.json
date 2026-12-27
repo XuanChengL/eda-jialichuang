@@ -1,0 +1,72 @@
+{
+  "schema": "eprj3-signoff/case-expected@1",
+  "case": "compat_bench",
+  "cmd": [
+    {
+      "name": "check",
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--gerber",
+        "{gerber}",
+        "--json",
+        "--compact",
+        "--strict",
+        "--require-coverage"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "status": "PASS",
+        "exact_rules": [],
+        "counts": {
+          "errors": 0,
+          "warnings": 0
+        },
+        "coverage_complete": true,
+        "stderr_not_contains": [
+          "Traceback"
+        ]
+      }
+    },
+    {
+      "name": "deliver",
+      "argv": [
+        "deliver",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--gerber",
+        "{gerber}",
+        "--out",
+        "{out}",
+        "--json"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "status": "PASS",
+        "schema": "eprj3-signoff/deliver@1",
+        "stderr_not_contains": [
+          "Traceback"
+        ]
+      }
+    },
+    {
+      "name": "gcc",
+      "argv": [
+        "gcc",
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-pedantic",
+        "-Werror",
+        "-fsyntax-only",
+        "{out}/board_pins.h"
+      ],
+      "expect": {
+        "exit_code": 0
+      }
+    }
+  ]
+}

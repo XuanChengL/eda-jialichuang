@@ -1,0 +1,49 @@
+{"type":"DOCHEAD","ticket":1,"id":"00000000000003e9"}||{"docType":"SYMBOL","uuid":"00000000000003e9"}|
+{"type":"META","ticket":2,"id":"META"}||{"title":"CONN5V_2P","docType":2}|
+{"type":"CANVAS","ticket":3,"id":"CANVAS"}||{"originX":0,"originY":0,"yAxisDirection":"up","unit":"mil"}|
+{"type":"PART","ticket":4,"id":"part"}||{"title":"CONN5V_2P"}|
+{"type":"PIN","ticket":5,"id":"p1"}||{"partId":"part","x":0,"y":0,"length":10,"rotation":0,"attrs":{"Pin Number":"1"}}|
+{"type":"PIN","ticket":6,"id":"p2"}||{"partId":"part","x":20,"y":0,"length":10,"rotation":0,"attrs":{"Pin Number":"2"}}|
+{"type":"DOCHEAD","ticket":7,"id":"00000000000003eb"}||{"docType":"SYMBOL","uuid":"00000000000003eb"}|
+{"type":"META","ticket":8,"id":"META"}||{"title":"CONN3V3_2P","docType":2}|
+{"type":"CANVAS","ticket":9,"id":"CANVAS"}||{"originX":0,"originY":0,"yAxisDirection":"up","unit":"mil"}|
+{"type":"PART","ticket":10,"id":"part"}||{"title":"CONN3V3_2P"}|
+{"type":"PIN","ticket":11,"id":"p1"}||{"partId":"part","x":0,"y":0,"length":10,"rotation":0,"attrs":{"Pin Number":"1"}}|
+{"type":"PIN","ticket":12,"id":"p2"}||{"partId":"part","x":20,"y":0,"length":10,"rotation":0,"attrs":{"Pin Number":"2"}}|
+{"type":"DOCHEAD","ticket":13,"id":"00000000000003ea"}||{"docType":"SYMBOL","uuid":"00000000000003ea"}|
+{"type":"META","ticket":14,"id":"META"}||{"title":"LOAD_2P","docType":2}|
+{"type":"CANVAS","ticket":15,"id":"CANVAS"}||{"originX":0,"originY":0,"yAxisDirection":"up","unit":"mil"}|
+{"type":"PART","ticket":16,"id":"part"}||{"title":"LOAD_2P"}|
+{"type":"PIN","ticket":17,"id":"p1"}||{"partId":"part","x":0,"y":0,"length":10,"rotation":0,"attrs":{"Pin Number":"1"}}|
+{"type":"PIN","ticket":18,"id":"p2"}||{"partId":"part","x":20,"y":0,"length":10,"rotation":0,"attrs":{"Pin Number":"2"}}|
+{"type":"DOCHEAD","ticket":19,"id":"aaaaaaaaaaaaaaaa"}||{"docType":"SCH_PAGE","uuid":"aaaaaaaaaaaaaaaa"}|
+{"type":"META","ticket":20,"id":"META"}||{"title":"Compat","board":"bbbbbbbbbbbbbbbb","schematic":"cccccccccccccccc"}|
+{"type":"CANVAS","ticket":21,"id":"CANVAS"}||{"originX":0,"originY":0,"yAxisDirection":"up","unit":"mil"}|
+{"type":"COMPONENT","ticket":22,"id":"J1"}||{"x":40,"y":40,"partId":"part","rotation":0,"attrs":{"Designator":"J1","Footprint":"00000000000007d1","FootprintName":"{\"uuid\":\"00000000000007d1\",\"name\":\"CONN5V_2P\"}","Symbol":"00000000000003e9","Value":"5V_IN","Supplier Part":"C9200001","DNP":false,"Add into BOM":true,"Assembly":"","Manufacturer Part":"5V_IN"}}|
+{"type":"WIRE","ticket":23,"id":"J1_1"}||{}|
+{"type":"LINE","ticket":24,"id":"J1_1"}||{"lineGroup":"J1_1","startX":40,"startY":40,"endX":40,"endY":50}|
+{"type":"ATTR","ticket":25,"id":"J1_1"}||{"parentId":"J1_1","key":"NET","value":"V5"}|
+{"type":"WIRE","ticket":26,"id":"J1_2"}||{}|
+{"type":"LINE","ticket":27,"id":"J1_2"}||{"lineGroup":"J1_2","startX":60,"startY":40,"endX":60,"endY":50}|
+{"type":"ATTR","ticket":28,"id":"J1_2"}||{"parentId":"J1_2","key":"NET","value":"GND"}|
+{"type":"COMPONENT","ticket":29,"id":"J3"}||{"x":160,"y":40,"partId":"part","rotation":0,"attrs":{"Designator":"J3","Footprint":"00000000000007d3","FootprintName":"{\"uuid\":\"00000000000007d3\",\"name\":\"CONN3V3_2P\"}","Symbol":"00000000000003eb","Value":"3V3_IN","Supplier Part":"C9200002","DNP":false,"Add into BOM":true,"Assembly":"","Manufacturer Part":"3V3_IN"}}|
+{"type":"WIRE","ticket":30,"id":"J3_1"}||{}|
+{"type":"LINE","ticket":31,"id":"J3_1"}||{"lineGroup":"J3_1","startX":160,"startY":40,"endX":160,"endY":50}|
+{"type":"ATTR","ticket":32,"id":"J3_1"}||{"parentId":"J3_1","key":"NET","value":"V33"}|
+{"type":"WIRE","ticket":33,"id":"J3_2"}||{}|
+{"type":"LINE","ticket":34,"id":"J3_2"}||{"lineGroup":"J3_2","startX":180,"startY":40,"endX":180,"endY":50}|
+{"type":"ATTR","ticket":35,"id":"J3_2"}||{"parentId":"J3_2","key":"NET","value":"GND"}|
+{"type":"COMPONENT","ticket":36,"id":"U2"}||{"x":280,"y":40,"partId":"part","rotation":0,"attrs":{"Designator":"U2","Footprint":"00000000000007d2","FootprintName":"{\"uuid\":\"00000000000007d2\",\"name\":\"LOAD_2P\"}","Symbol":"00000000000003ea","Value":"LOAD_3V3","Supplier Part":"C9200003","DNP":false,"Add into BOM":true,"Assembly":"","Manufacturer Part":"LOAD_3V3"}}|
+{"type":"WIRE","ticket":37,"id":"U2_1"}||{}|
+{"type":"LINE","ticket":38,"id":"U2_1"}||{"lineGroup":"U2_1","startX":280,"startY":40,"endX":280,"endY":50}|
+{"type":"ATTR","ticket":39,"id":"U2_1"}||{"parentId":"U2_1","key":"NET","value":"V33"}|
+{"type":"WIRE","ticket":40,"id":"U2_2"}||{}|
+{"type":"LINE","ticket":41,"id":"U2_2"}||{"lineGroup":"U2_2","startX":300,"startY":40,"endX":300,"endY":50}|
+{"type":"ATTR","ticket":42,"id":"U2_2"}||{"parentId":"U2_2","key":"NET","value":"GND"}|
+{"type":"COMPONENT","ticket":43,"id":"U3"}||{"x":400,"y":40,"partId":"part","rotation":0,"attrs":{"Designator":"U3","Footprint":"00000000000007d2","FootprintName":"{\"uuid\":\"00000000000007d2\",\"name\":\"LOAD_2P\"}","Symbol":"00000000000003ea","Value":"LOAD_5V","Supplier Part":"C9200004","DNP":false,"Add into BOM":true,"Assembly":"","Manufacturer Part":"LOAD_5V"}}|
+{"type":"WIRE","ticket":44,"id":"U3_1"}||{}|
+{"type":"LINE","ticket":45,"id":"U3_1"}||{"lineGroup":"U3_1","startX":400,"startY":40,"endX":400,"endY":50}|
+{"type":"ATTR","ticket":46,"id":"U3_1"}||{"parentId":"U3_1","key":"NET","value":"V5"}|
+{"type":"WIRE","ticket":47,"id":"U3_2"}||{}|
+{"type":"LINE","ticket":48,"id":"U3_2"}||{"lineGroup":"U3_2","startX":420,"startY":40,"endX":420,"endY":50}|
+{"type":"ATTR","ticket":49,"id":"U3_2"}||{"parentId":"U3_2","key":"NET","value":"GND"}|

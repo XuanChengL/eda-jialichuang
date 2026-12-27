@@ -1,0 +1,28 @@
+schema_version: 1
+board: compat_bench
+variant: good
+sources:
+  - {id: src_v5, net: V5, voltage_v: 5.0, tolerance_v: 0.25, current_limit_a: 1.0, parallel_allowed: false}
+  - {id: src_v33, net: V33, voltage_v: 3.3, tolerance_v: 0.165, current_limit_a: 1.0, parallel_allowed: false}
+rails:
+  - {net: V5, voltage_v: 5.0, tolerance_v: 0.25, current_a: 0.5, ground_net: GND}
+  - {net: V33, voltage_v: 3.3, tolerance_v: 0.165, current_a: 0.8, ground_net: GND}
+stackup:
+  unit: mil
+  layer_count: 4
+  via_plating_mm: 0.025
+power_integrity:
+  grid_step_mm: 0.5
+  max_nodes_per_net: 4000
+  max_drop_pct: 5
+  ipc2221_delta_t_c: 10
+  neck_min_current_a: 0.1
+  sources:
+    - {net: V5, ref: J1, pin: 1, voltage_v: 5.0}
+    - {net: V33, ref: J3, pin: 1, voltage_v: 3.3}
+  loads:
+    - {net: V5, ref: U3, pin: 1, current_a: 0.5}
+    - {net: V33, ref: U2, pin: 1, current_a: 0.8}
+thermal:
+  delta_t_c: 10
+  copper_oz: 1

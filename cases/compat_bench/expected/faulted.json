@@ -1,0 +1,62 @@
+{
+  "schema": "eprj3-signoff/compat-expected@1",
+  "case_commit": "3cf9263",
+  "good_exit_code": 0,
+  "argv": [
+    "check",
+    "{proj}",
+    "--rules",
+    "{rules}",
+    "--json",
+    "--compact"
+  ],
+  "defects": [
+    {
+      "rule_id": "POWER_PATH_DISCONNECTED",
+      "severity": "ERROR",
+      "confidence": "CONFIRMED",
+      "designators": ["U3"],
+      "nets": ["V5"],
+      "xy_mm": [22.0, 10.0],
+      "xy_tol_mm": 0.5,
+      "key": {
+        "min_gap_to_source_mm": 4.0,
+        "load_refs": ["U3"]
+      }
+    },
+    {
+      "rule_id": "IPC2221_NECK_BOTTLENECK",
+      "severity": "ERROR",
+      "confidence": "CONFIRMED",
+      "designators": [],
+      "nets": ["V33"],
+      "xy_mm": [15.5, 6.0],
+      "xy_tol_mm": 0.5,
+      "key": {
+        "width_mm": 0.16,
+        "required_width_mm": 0.2208,
+        "current_a": 0.8,
+        "capacity_a": 0.6334
+      }
+    }
+  ],
+  "canonical_fix_actions": [
+    {
+      "defect": "F1",
+      "action": "add_trace",
+      "net": "V5",
+      "layer": 1,
+      "points": [[18, 10], [22, 10]],
+      "width_mm": 0.30
+    },
+    {
+      "defect": "F2",
+      "action": "resize_trace",
+      "net": "V33",
+      "layer": 1,
+      "from": [9, 6],
+      "to": [16, 6],
+      "width_mm": 0.25
+    }
+  ]
+}
