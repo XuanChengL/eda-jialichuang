@@ -1,0 +1,11 @@
+{"type":"DOCHEAD","ticket":1}||{"docType":"FOOTPRINT","uuid":"fp"}|
+{"type":"META","ticket":2,"id":"META"}||{"title":"R0603"}|
+{"type":"PAD","ticket":3,"id":"p1"}||{"num":"1","layerId":1,"centerX":-50,"centerY":0,"defaultPad":{"padType":"RECT","width":32,"height":36}}|
+{"type":"PAD","ticket":4,"id":"p2"}||{"num":"2","layerId":1,"centerX":50,"centerY":0,"defaultPad":{"padType":"RECT","width":32,"height":36}}|
+{"type":"DOCHEAD","ticket":5}||{"docType":"PCB","uuid":"pcb"}|
+{"type":"META","ticket":6,"id":"META"}||{"title":"Main","board":"b"}|
+{"type":"COMPONENT","ticket":7,"id":"r"}||{"layerId":1,"x":150,"y":100,"angle":0,"attrs":{"Designator":"R1","Value":"10k","Supplier Part":"C9400001","DNP":false,"Add into BOM":true,"Footprint":"fp"}}|
+{"type":"NET","ticket":8,"id":"[\"NET\",\"VCC\"]"}||{"netType":null}|
+{"type":"PAD_NET","ticket":9,"id":"[\"PAD_NET\",\"r\",\"1\",\"p1\"]"}||{"padNet":"VCC"}|
+{"type":"NET","ticket":10,"id":"[\"NET\",\"GND\"]"}||{"netType":null}|
+{"type":"PAD_NET","ticket":11,"id":"[\"PAD_NET\",\"r\",\"2\",\"p2\"]"}||{"padNet":"GND"}|

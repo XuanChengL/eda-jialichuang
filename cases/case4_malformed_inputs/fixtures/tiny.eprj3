@@ -1,0 +1,18 @@
+{
+  "name": "tiny",
+  "boards": {
+    "b": {
+      "name": "Main"
+    }
+  },
+  "pcbs": {
+    "pcb": {
+      "board": "b"
+    }
+  },
+  "schematics": {
+    "sch": {
+      "board": "b"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{"type":"DOCHEAD","ticket":1}||{"docType":"SYMBOL","uuid":"symbol"}|
+{"type":"META","ticket":2,"id":"META"}||{"title":"Resistor","docType":2}|
+{"type":"PART","ticket":3,"id":"symbol.1"}||{"title":"R.1"}|
+{"type":"PIN","ticket":4,"id":"p1"}||{"partId":"symbol.1","x":0,"y":0,"length":10,"rotation":0}|
+{"type":"ATTR","ticket":5,"id":"a1"}||{"parentId":"p1","key":"Pin Number","value":"1"}|
+{"type":"PIN","ticket":6,"id":"p2"}||{"partId":"symbol.1","x":100,"y":0,"length":10,"rotation":0}|
+{"type":"ATTR","ticket":7,"id":"a2"}||{"parentId":"p2","key":"Pin Number","value":"2"}|
+{"type":"DOCHEAD","ticket":8}||{"docType":"SCH_PAGE","uuid":"page"}|
+{"type":"META","ticket":9,"id":"META"}||{"title":"Sheet","schematic":"sch"}|
+{"type":"COMPONENT","ticket":10,"id":"r"}||{"x":0,"y":0,"rotation":0,"partId":"symbol.1","attrs":{"Designator":"R1","Value":"10k","Supplier Part":"C9400001","DNP":false,"Add into BOM":true,"Footprint":"R0603","Symbol":"symbol"}}|
+{"type":"WIRE","ticket":11,"id":"w1"}||{}|
+{"type":"LINE","ticket":12,"id":"l1"}||{"lineGroup":"w1","startX":0,"startY":0,"endX":0,"endY":20}|
+{"type":"ATTR","ticket":13,"id":"n1"}||{"parentId":"w1","key":"NET","value":"VCC"}|
+{"type":"WIRE","ticket":14,"id":"w2"}||{}|
+{"type":"LINE","ticket":15,"id":"l2"}||{"lineGroup":"w2","startX":100,"startY":0,"endX":100,"endY":20}|
+{"type":"ATTR","ticket":16,"id":"n2"}||{"parentId":"w2","key":"NET","value":"GND"}|

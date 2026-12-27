@@ -1,0 +1,2622 @@
+{
+  "cases": [
+    {
+      "id": "A01",
+      "group": "A",
+      "title": "空工程目录",
+      "ops": [
+        {
+          "op": "mkdir",
+          "path": "blank"
+        }
+      ],
+      "argv": [
+        "check",
+        "blank",
+        "--json"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_USAGE",
+        "message_contains": "下没有 .eprj3 索引文件",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "A02",
+      "group": "A",
+      "title": "两个工程索引",
+      "ops": [
+        {
+          "op": "copy",
+          "src": "tiny.eprj3",
+          "dst": "second.eprj3"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_USAGE",
+        "message_contains": [
+          "有多个 .eprj3",
+          "second.eprj3",
+          "tiny.eprj3"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "A03",
+      "group": "A",
+      "title": "索引根为数组",
+      "ops": [
+        {
+          "op": "write",
+          "path": "tiny.eprj3",
+          "text": "[]"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "tiny.eprj3",
+          "索引应为 JSON 对象"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "A04",
+      "group": "A",
+      "title": "索引 JSON 截断",
+      "ops": [
+        {
+          "op": "write",
+          "path": "tiny.eprj3",
+          "text": "{bad"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "line 1 column 2",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "A05",
+      "group": "A",
+      "title": "只有索引，缺少原理图页和 PCB",
+      "ops": [
+        {
+          "op": "remove",
+          "path": "tiny.esch2"
+        },
+        {
+          "op": "remove",
+          "path": "tiny.epcb2"
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "未找到 SCH_PAGE 或 PCB 文档",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "A06",
+      "group": "A",
+      "title": "空 PCB 源文件",
+      "ops": [
+        {
+          "op": "write",
+          "path": "tiny.epcb2",
+          "text": ""
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "tiny.epcb2",
+        "line": 1,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "空文件",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ]
+      }
+    },
+    {
+      "id": "A07",
+      "group": "A",
+      "title": "第 7 行记录头截断",
+      "ops": [
+        {
+          "op": "replace_line",
+          "path": "tiny.epcb2",
+          "line": 7,
+          "text": "{\"type\":\"COMPONENT\""
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "tiny.epcb2",
+        "line": 7,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "header 不是合法 JSON",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ]
+      }
+    },
+    {
+      "id": "A08",
+      "group": "A",
+      "title": "第 9 行记录体是数组",
+      "ops": [
+        {
+          "op": "replace_line",
+          "path": "tiny.epcb2",
+          "line": 9,
+          "text": "{\"type\":\"PAD_NET\",\"ticket\":9}||[]|"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "tiny.epcb2",
+        "line": 9,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "body 必须为对象",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ]
+      }
+    },
+    {
+      "id": "A09",
+      "group": "A",
+      "title": "第 1 行记录先于 DOCHEAD",
+      "ops": [
+        {
+          "op": "replace_line",
+          "path": "tiny.epcb2",
+          "line": 1,
+          "text": "{\"type\":\"META\",\"ticket\":1}||{}|"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "tiny.epcb2",
+        "line": 1,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "DOCHEAD 之前",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ]
+      }
+    },
+    {
+      "id": "A10",
+      "group": "A",
+      "title": "第 7 行 COMPONENT 缺 id",
+      "ops": [
+        {
+          "op": "replace_line",
+          "path": "tiny.epcb2",
+          "line": 7,
+          "text": "{\"type\":\"COMPONENT\",\"ticket\":7}||{}|"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "tiny.epcb2",
+        "line": 7,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "COMPONENT 缺少 id",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ]
+      }
+    },
+    {
+      "id": "A11",
+      "group": "A",
+      "title": "R1 的 DNP 是 maybe",
+      "ops": [
+        {
+          "op": "attr",
+          "file": "pcb",
+          "ref": "R1",
+          "set": {
+            "DNP": "maybe"
+          }
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "tiny.epcb2",
+        "line": 7,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "器件属性错误",
+          "maybe"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ]
+      }
+    },
+    {
+      "id": "A12",
+      "group": "A",
+      "title": "双 PCB 未选板、显式 Main、小写 aux",
+      "ops": [
+        {
+          "op": "write",
+          "path": "z_aux.epcb2",
+          "text": "{\"type\":\"DOCHEAD\",\"ticket\":1}||{\"docType\":\"PCB\",\"uuid\":\"aux\"}|\n{\"type\":\"META\",\"ticket\":2,\"id\":\"META\"}||{\"title\":\"Aux\",\"board\":\"b2\"}|\n"
+        }
+      ],
+      "cmd": [
+        {
+          "argv": [
+            "check",
+            "{proj}",
+            "--json",
+            "--compact"
+          ],
+          "expect": {
+            "exit_code": 2,
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "schema": "eprj3-signoff/error@1",
+            "status": "ERROR",
+            "error_code": "E_USAGE",
+            "message_contains": [
+              "--board",
+              "Main",
+              "Aux"
+            ],
+            "stdout_json_pointer_ok": [
+              "/schema",
+              "/code",
+              "/message",
+              "/status"
+            ]
+          }
+        },
+        {
+          "argv": [
+            "check",
+            "{proj}",
+            "--json",
+            "--compact",
+            "--board",
+            "Main"
+          ],
+          "expect": {
+            "exit_code": 0,
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "schema": "eprj3-signoff/report@1",
+            "status": "PASS",
+            "counts": {
+              "errors": 0,
+              "warnings": 0
+            },
+            "exact_rules": [],
+            "stdout_json_pointer_ok": [
+              "/summary",
+              "/issues",
+              "/coverage"
+            ],
+            "stdout_json_equals": {
+              "/board": "Main",
+              "/summary/netlist/matched": 2
+            }
+          }
+        },
+        {
+          "argv": [
+            "check",
+            "{proj}",
+            "--json",
+            "--compact",
+            "--board",
+            "aux"
+          ],
+          "expect": {
+            "exit_code": 2,
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "schema": "eprj3-signoff/error@1",
+            "status": "ERROR",
+            "error_code": "E_USAGE",
+            "message_contains": [
+              "--board",
+              "Main",
+              "Aux"
+            ],
+            "stdout_json_pointer_ok": [
+              "/schema",
+              "/code",
+              "/message",
+              "/status"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "A13",
+      "group": "A",
+      "title": "路径不存在，或指定了非索引文件",
+      "ops": [],
+      "cmd": [
+        {
+          "argv": [
+            "check",
+            "absent",
+            "--json"
+          ],
+          "expect": {
+            "exit_code": 2,
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "schema": "eprj3-signoff/error@1",
+            "status": "ERROR",
+            "error_code": "E_USAGE",
+            "message_contains": "absent",
+            "stdout_json_pointer_ok": [
+              "/schema",
+              "/code",
+              "/message",
+              "/status"
+            ]
+          }
+        },
+        {
+          "argv": [
+            "check",
+            "tiny.esch2",
+            "--json"
+          ],
+          "expect": {
+            "exit_code": 2,
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "schema": "eprj3-signoff/error@1",
+            "status": "ERROR",
+            "error_code": "E_USAGE",
+            "message_contains": "工程目录或 .eprj3 索引",
+            "stdout_json_pointer_ok": [
+              "/schema",
+              "/code",
+              "/message",
+              "/status"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "A14",
+      "group": "A",
+      "title": "中文空格路径与 UTF-8 BOM、UTF-16 对照",
+      "ops": [
+        {
+          "op": "copy",
+          "src": "tiny.eprj3",
+          "dst": "中文 工程/tiny.eprj3"
+        },
+        {
+          "op": "copy",
+          "src": "tiny.esch2",
+          "dst": "中文 工程/tiny.esch2"
+        },
+        {
+          "op": "transcode",
+          "path": "中文 工程/tiny.esch2",
+          "encoding": "utf-8-sig"
+        },
+        {
+          "op": "copy",
+          "src": "tiny.epcb2",
+          "dst": "中文 工程/tiny.epcb2"
+        },
+        {
+          "op": "transcode",
+          "path": "中文 工程/tiny.epcb2",
+          "encoding": "utf-8-sig"
+        },
+        {
+          "op": "copy",
+          "src": "tiny.eprj3",
+          "dst": "异码 工程/tiny.eprj3"
+        },
+        {
+          "op": "copy",
+          "src": "tiny.esch2",
+          "dst": "异码 工程/tiny.esch2"
+        },
+        {
+          "op": "transcode",
+          "path": "异码 工程/tiny.esch2",
+          "encoding": "utf-16"
+        },
+        {
+          "op": "copy",
+          "src": "tiny.epcb2",
+          "dst": "异码 工程/tiny.epcb2"
+        },
+        {
+          "op": "transcode",
+          "path": "异码 工程/tiny.epcb2",
+          "encoding": "utf-16"
+        }
+      ],
+      "cmd": [
+        {
+          "argv": [
+            "check",
+            "中文 工程",
+            "--json",
+            "--compact"
+          ],
+          "expect": {
+            "exit_code": 0,
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "schema": "eprj3-signoff/report@1",
+            "status": "PASS",
+            "counts": {
+              "errors": 0,
+              "warnings": 0
+            },
+            "exact_rules": [],
+            "stdout_json_pointer_ok": [
+              "/summary",
+              "/issues",
+              "/coverage"
+            ],
+            "stdout_json_equals": {
+              "/board": "Main",
+              "/summary/netlist/matched": 2
+            }
+          }
+        },
+        {
+          "argv": [
+            "inspect",
+            "异码 工程",
+            "--json"
+          ],
+          "expect": {
+            "exit_code": 3,
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "schema": "eprj3-signoff/error@1",
+            "status": "ERROR",
+            "error_code": "E_ENCODING",
+            "message_contains": [
+              "异码 工程",
+              "tiny.epcb2",
+              "UTF-8"
+            ],
+            "stdout_json_pointer_ok": [
+              "/schema",
+              "/code",
+              "/message",
+              "/status"
+            ]
+          }
+        },
+        {
+          "argv": [
+            "check",
+            "异码 工程",
+            "--json"
+          ],
+          "expect": {
+            "exit_code": 3,
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "schema": "eprj3-signoff/error@1",
+            "status": "ERROR",
+            "error_code": "E_PARSE",
+            "message_contains": [
+              "utf-8",
+              "decode"
+            ],
+            "stdout_json_pointer_ok": [
+              "/schema",
+              "/code",
+              "/message",
+              "/status"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "B01",
+      "group": "B",
+      "title": "Tab 缩进",
+      "ops": [
+        {
+          "op": "write",
+          "path": "rules.yaml",
+          "text": "schema_version: 1\nsources:\n\t- {id: in, net: VCC}\n"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "rules.yaml",
+        "line": 3,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "禁止 Tab 缩进",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ],
+        "stdout_json_equals": {
+          "/column": 1
+        }
+      }
+    },
+    {
+      "id": "B02",
+      "group": "B",
+      "title": "同层两次定义 sources",
+      "ops": [
+        {
+          "op": "write",
+          "path": "rules.yaml",
+          "text": "schema_version: 1\nsources: []\nsources: []\n"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "rules.yaml",
+        "line": 3,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "重复键",
+          "sources"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ],
+        "stdout_json_equals": {
+          "/column": 9
+        }
+      }
+    },
+    {
+      "id": "B03",
+      "group": "B",
+      "title": "未知顶层字段 severity",
+      "ops": [
+        {
+          "op": "write",
+          "path": "rules.yaml",
+          "text": "schema_version: 1\nseverity: FATAL\n"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "rules.yaml",
+        "line": 2,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "未知顶层字段",
+          "severity"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ],
+        "stdout_json_equals": {
+          "/column": 1
+        }
+      }
+    },
+    {
+      "id": "B04",
+      "group": "B",
+      "title": "空 YAML 文件",
+      "ops": [
+        {
+          "op": "write",
+          "path": "rules.yaml",
+          "text": ""
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "rules.yaml",
+        "line": 1,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "空规则文件",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ],
+        "stdout_json_equals": {
+          "/column": 1
+        }
+      }
+    },
+    {
+      "id": "B05",
+      "group": "B",
+      "title": "未声明 schema_version",
+      "ops": [
+        {
+          "op": "write",
+          "path": "rules.yaml",
+          "text": "sources: []\n"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "rules.yaml",
+        "line": 1,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "schema_version",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ],
+        "stdout_json_equals": {
+          "/column": 1
+        }
+      }
+    },
+    {
+      "id": "B06",
+      "group": "B",
+      "title": "links 多出 from_pin",
+      "ops": [
+        {
+          "op": "write",
+          "path": "rules.yaml",
+          "text": "schema_version: 1\nlinks:\n  - {ref: R1, from: VCC, to: GND, from_pin: 1}\n"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "rules.yaml",
+        "line": 1,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "未知字段",
+          "from_pin"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ],
+        "stdout_json_equals": {
+          "/column": 1
+        }
+      }
+    },
+    {
+      "id": "B07",
+      "group": "B",
+      "title": "testpoints 多出 expected_v",
+      "ops": [
+        {
+          "op": "write",
+          "path": "rules.yaml",
+          "text": "schema_version: 1\ntestpoints:\n  - {net: VCC, ref: R1, pin: 1, expected_v: 5}\n"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "rules.yaml",
+        "line": 1,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "未知字段",
+          "expected_v"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ],
+        "stdout_json_equals": {
+          "/column": 1
+        }
+      }
+    },
+    {
+      "id": "B08",
+      "group": "B",
+      "title": "interlocks 多出 clamp_voltage_v",
+      "ops": [
+        {
+          "op": "write",
+          "path": "rules.yaml",
+          "text": "schema_version: 1\ninterlocks:\n  - {id: lock, controlled_ref: R1, enable_pin: 1, enable_net: VCC, clamp_voltage_v: 3.3}\n"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "rules.yaml",
+        "line": 1,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "未知字段",
+          "clamp_voltage_v"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ],
+        "stdout_json_equals": {
+          "/column": 1
+        }
+      }
+    },
+    {
+      "id": "B09",
+      "group": "B",
+      "title": "测点引用不存在的 U9.1",
+      "ops": [
+        {
+          "op": "write",
+          "path": "rules.yaml",
+          "text": "schema_version: 1\ntestpoints:\n  - {net: VCC, ref: U9, pin: 1}\n"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "rules.yaml",
+        "line": 3,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "板上不存在位号 U9",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ],
+        "stdout_json_equals": {
+          "/column": 21
+        }
+      }
+    },
+    {
+      "id": "B10",
+      "group": "B",
+      "title": "引用不存在的网络 NOPE",
+      "ops": [
+        {
+          "op": "write",
+          "path": "rules.yaml",
+          "text": "schema_version: 1\nsources:\n  - {id: in, net: NOPE}\n"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "rules.yaml",
+        "line": 3,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "板上不存在网络 NOPE",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ],
+        "stdout_json_equals": {
+          "/column": 19
+        }
+      }
+    },
+    {
+      "id": "B11",
+      "group": "B",
+      "title": "互斥组实装下限高于上限",
+      "ops": [
+        {
+          "op": "write",
+          "path": "rules.yaml",
+          "text": "schema_version: 1\nmutex:\n  - {refs: [R1], min_fitted: 1, max_fitted: 0}\n"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "rules.yaml",
+        "line": 1,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "mutex 实装数上下限无效",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ],
+        "stdout_json_equals": {
+          "/column": 1
+        }
+      }
+    },
+    {
+      "id": "B12",
+      "group": "B",
+      "title": "禁通模式为 weird",
+      "ops": [
+        {
+          "op": "write",
+          "path": "rules.yaml",
+          "text": "schema_version: 1\nforbidden_paths:\n  - {from: VCC, to: GND, mode: weird}\n"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "rules.yaml",
+        "line": 1,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "禁通模式",
+          "weird"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ],
+        "stdout_json_equals": {
+          "/column": 1
+        }
+      }
+    },
+    {
+      "id": "B13",
+      "group": "B",
+      "title": "使能有效电平为 middle",
+      "ops": [
+        {
+          "op": "write",
+          "path": "rules.yaml",
+          "text": "schema_version: 1\nenable_pins:\n  - {ref: R1, pin: 1, active: middle, safe_default: off}\n"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "rules.yaml",
+        "line": 1,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "active 应取 high low",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ],
+        "stdout_json_equals": {
+          "/column": 1
+        }
+      }
+    },
+    {
+      "id": "B14",
+      "group": "B",
+      "title": "隔离带两侧都含 VCC",
+      "ops": [
+        {
+          "op": "write",
+          "path": "rules.yaml",
+          "text": "schema_version: 1\nisolation_bands:\n  - {id: overlap, x_min_mm: 1, x_max_mm: 2, y_min_mm: 0, y_max_mm: 4, domain_a_nets: [VCC], domain_b_nets: [VCC]}\n"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "rules.yaml",
+        "line": 1,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "网络不可重叠",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ],
+        "stdout_json_equals": {
+          "/column": 1
+        }
+      }
+    },
+    {
+      "id": "B15",
+      "group": "B",
+      "title": "求解网格步长 2 mm",
+      "ops": [
+        {
+          "op": "write",
+          "path": "rules.yaml",
+          "text": "schema_version: 1\npower_integrity:\n  grid_step_mm: 2.0\n"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "rules.yaml",
+        "line": 1,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "grid_step_mm 不可超过 1.25",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ],
+        "stdout_json_equals": {
+          "/column": 1
+        }
+      }
+    },
+    {
+      "id": "B16",
+      "group": "B",
+      "title": "Kelvin 取样缺少误差阈值",
+      "ops": [
+        {
+          "op": "write",
+          "path": "rules.yaml",
+          "text": "schema_version: 1\nkelvin_sense:\n  - id: K\n    resistor: R1\n    high_net: VCC\n    low_net: GND\n    sense_high: {ref: R1, pin: 1}\n    sense_low: {ref: R1, pin: 2}\n"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "rules.yaml",
+        "line": 1,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "缺少采样误差阈值",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ],
+        "stdout_json_equals": {
+          "/column": 1
+        }
+      }
+    },
+    {
+      "id": "B17",
+      "group": "B",
+      "title": "热环路缺少 max_area_mm2",
+      "ops": [
+        {
+          "op": "write",
+          "path": "rules.yaml",
+          "text": "schema_version: 1\nhot_loops:\n  - {id: H, converter: R1, input_cap: R1, vin_net: VCC, gnd_net: GND, vin_pin: 1, gnd_pin: 2, cap_pos_pin: 1, cap_neg_pin: 2}\n"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "file_contains": "rules.yaml",
+        "line": 1,
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "缺少字段",
+          "max_area_mm2"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status",
+          "/file",
+          "/line",
+          "/column"
+        ],
+        "stdout_json_equals": {
+          "/column": 1
+        }
+      }
+    },
+    {
+      "id": "B18",
+      "group": "B",
+      "title": "合法空规则集要求完整覆盖",
+      "ops": [],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "rules.yaml",
+        "--require-coverage"
+      ],
+      "expect": {
+        "exit_code": 4,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/report@1",
+        "status": "FAIL",
+        "counts": {
+          "errors": 0,
+          "warnings": 0
+        },
+        "exact_rules": [],
+        "stdout_json_pointer_ok": [
+          "/summary",
+          "/issues",
+          "/coverage"
+        ],
+        "stdout_json_equals": {
+          "/coverage/gaps/0": "未声明供电规则，仅检查候选风险",
+          "/coverage/power_rules": false,
+          "/summary/netlist/matched": 2
+        },
+        "coverage_complete": false
+      }
+    },
+    {
+      "id": "C01",
+      "group": "C",
+      "title": "采购表缺 Designator",
+      "ops": [
+        {
+          "op": "write",
+          "path": "bom.csv",
+          "text": "Qty,LCSC Part\n1,C9400001\n"
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "bom.csv"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "bom.csv",
+          "缺列",
+          "ref"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "C02",
+      "group": "C",
+      "title": "采购表第 2 行 Qty 为 abc",
+      "ops": [
+        {
+          "op": "write",
+          "path": "bom.csv",
+          "text": "Designator,Qty\nR1,abc\n"
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "bom.csv"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "bom.csv",
+          "!2",
+          "数量无效"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "C03",
+      "group": "C",
+      "title": "XLSX 采购表 B2 为公式",
+      "ops": [
+        {
+          "op": "archive",
+          "path": "bom.xlsx",
+          "members": {
+            "xl/workbook.xml": "<workbook xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"BOM\" r:id=\"r1\"/></sheets></workbook>",
+            "xl/_rels/workbook.xml.rels": "<Relationships><Relationship Id=\"r1\" Target=\"worksheets/sheet1.xml\"/></Relationships>",
+            "xl/worksheets/sheet1.xml": "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"str\"><v>Designator</v></c><c r=\"B1\" t=\"str\"><v>Qty</v></c></row><row r=\"2\"><c r=\"A2\" t=\"str\"><v>R1</v></c><c r=\"B2\"><f>1+0</f><v>1</v></c></row></sheetData></worksheet>"
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "bom.xlsx"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "bom.xlsx",
+          "BOM!2",
+          "公式",
+          "B2"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "C04",
+      "group": "C",
+      "title": "截断 XLSX 的 ZIP 尾记录",
+      "ops": [
+        {
+          "op": "archive",
+          "path": "bom.xlsx",
+          "members": {
+            "xl/workbook.xml": "<workbook xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"BOM\" r:id=\"r1\"/></sheets></workbook>"
+          },
+          "truncate": true
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "bom.xlsx"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "bom.xlsx",
+          "XLSX 损坏"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "C05",
+      "group": "C",
+      "title": "XLSX 含越界成员 ../x",
+      "ops": [
+        {
+          "op": "archive",
+          "path": "bom.xlsx",
+          "members": {
+            "../x": ""
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "bom.xlsx"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "XLSX",
+          "不安全路径"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "C06",
+      "group": "C",
+      "title": "XLSX 声明解压体积超限",
+      "ops": [
+        {
+          "op": "archive",
+          "path": "bom.xlsx",
+          "members": {
+            "xl/workbook.xml": ""
+          },
+          "declared_size": 68157440
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "bom.xlsx"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "XLSX",
+          "超限"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "C07",
+      "group": "C",
+      "title": "GB18030 采购表，普通与严格模式",
+      "ops": [
+        {
+          "op": "transcode",
+          "path": "bom.csv",
+          "encoding": "gb18030"
+        }
+      ],
+      "cmd": [
+        {
+          "argv": [
+            "reconcile",
+            "{proj}",
+            "--json",
+            "--bom",
+            "bom.csv"
+          ],
+          "expect": {
+            "exit_code": 0,
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "schema": "eprj3-signoff/report@1",
+            "status": "WARN",
+            "counts": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "exact_rules": [
+              "BOM_ENCODING_FALLBACK:WARN"
+            ],
+            "stdout_json_pointer_ok": [
+              "/summary",
+              "/issues",
+              "/coverage"
+            ]
+          }
+        },
+        {
+          "argv": [
+            "reconcile",
+            "{proj}",
+            "--json",
+            "--bom",
+            "bom.csv",
+            "--strict"
+          ],
+          "expect": {
+            "exit_code": 1,
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "schema": "eprj3-signoff/report@1",
+            "status": "FAIL",
+            "counts": {
+              "errors": 1,
+              "warnings": 0
+            },
+            "exact_rules": [
+              "BOM_ENCODING_FALLBACK:ERROR"
+            ],
+            "stdout_json_pointer_ok": [
+              "/summary",
+              "/issues",
+              "/coverage"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "C08",
+      "group": "C",
+      "title": "坐标表缺 Rotation",
+      "ops": [
+        {
+          "op": "write",
+          "path": "cpl.csv",
+          "text": "Designator,Mid X (mm),Mid Y (mm),Layer\nR1,3.81,2.54,Top\n"
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--cpl",
+        "cpl.csv"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "cpl.csv",
+          "缺列",
+          "rotation"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "C09",
+      "group": "C",
+      "title": "坐标无单位且命令未指定",
+      "ops": [
+        {
+          "op": "write",
+          "path": "cpl.csv",
+          "text": "Designator,Mid X,Mid Y,Layer,Rotation\nR1,3.81,2.54,Top,0\n"
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--cpl",
+        "cpl.csv"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "cpl.csv",
+          "!2",
+          "单位"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "C10",
+      "group": "C",
+      "title": "表头 mm 与声明的 mil 冲突",
+      "ops": [
+        {
+          "op": "write",
+          "path": "cpl.csv",
+          "text": "# Units: mil\nDesignator,Mid X (mm),Mid Y (mm),Layer,Rotation\nR1,3.81,2.54,Top,0\n"
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--cpl",
+        "cpl.csv",
+        "--cpl-unit",
+        "mil"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "cpl.csv",
+          "!3",
+          "单位"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "C11",
+      "group": "C",
+      "title": "第 2 行层面为 Bogus",
+      "ops": [
+        {
+          "op": "write",
+          "path": "cpl.csv",
+          "text": "Designator,Mid X (mm),Mid Y (mm),Layer,Rotation\nR1,3.81,2.54,Bogus,0\n"
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--cpl",
+        "cpl.csv"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "cpl.csv",
+          "!2",
+          "无效层面"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "C12",
+      "group": "C",
+      "title": "第 2 行旋转角为 N/A",
+      "ops": [
+        {
+          "op": "write",
+          "path": "cpl.csv",
+          "text": "Designator,Mid X (mm),Mid Y (mm),Layer,Rotation\nR1,3.81,2.54,Top,N/A\n"
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--cpl",
+        "cpl.csv"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "cpl.csv",
+          "!2",
+          "无效旋转角"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "C13",
+      "group": "C",
+      "title": "重复 R1 的贴装行",
+      "ops": [
+        {
+          "op": "write",
+          "path": "cpl.csv",
+          "text": "Designator,Mid X (mm),Mid Y (mm),Layer,Rotation\nR1,3.81,2.54,Top,0\nR1,3.81,2.54,Top,0\n"
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--cpl",
+        "cpl.csv"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/report@1",
+        "status": "FAIL",
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        },
+        "exact_rules": [
+          "CPL_DUPLICATE_DESIGNATOR:ERROR"
+        ],
+        "stdout_json_pointer_ok": [
+          "/summary",
+          "/issues",
+          "/coverage"
+        ]
+      }
+    },
+    {
+      "id": "D01",
+      "group": "D",
+      "title": "非 ZIP 数据使用 .zip 后缀",
+      "ops": [
+        {
+          "op": "write",
+          "path": "fab.zip",
+          "text": "not a zip\n"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "fab.zip"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": "invalid Gerber ZIP",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "D02",
+      "group": "D",
+      "title": "生产包含越界成员 ../evil.gbr",
+      "ops": [
+        {
+          "op": "archive",
+          "path": "fab.zip",
+          "members": {
+            "../evil.gbr": ""
+          }
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "fab.zip"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "Gerber",
+          "不安全路径"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "D03",
+      "group": "D",
+      "title": "单层声明解压体积 200 MiB",
+      "ops": [
+        {
+          "op": "archive",
+          "path": "fab.zip",
+          "members": {
+            "tiny.GTL": ""
+          },
+          "declared_size": 209715200
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "fab.zip"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "Gerber",
+          "超限"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "D04",
+      "group": "D",
+      "title": "净铜为空、无图元、仅有坐标格式三种 GTL",
+      "ops": [
+        {
+          "op": "archive",
+          "path": "fab.zip",
+          "members": {
+            "tiny.GTL": "%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.5*%\n%LPC*%\nD10*\nX2540000Y2540000D03*\nM02*\n"
+          }
+        },
+        {
+          "op": "archive",
+          "path": "empty.zip",
+          "members": {
+            "tiny.GTL": "%FSLAX46Y46*%\n%MOMM*%\nM02*\n"
+          }
+        },
+        {
+          "op": "archive",
+          "path": "header.zip",
+          "members": {
+            "tiny.GTL": "%FSLAX46Y46*%\n"
+          }
+        }
+      ],
+      "cmd": [
+        {
+          "argv": [
+            "check",
+            "{proj}",
+            "--json",
+            "--compact",
+            "--gerber",
+            "fab.zip"
+          ],
+          "expect": {
+            "exit_code": 1,
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "schema": "eprj3-signoff/report@1",
+            "status": "FAIL",
+            "counts": {
+              "errors": 2,
+              "warnings": 0
+            },
+            "exact_rules": [
+              "GERBER_LVS_OPEN:ERROR"
+            ],
+            "stdout_json_pointer_ok": [
+              "/summary",
+              "/issues",
+              "/coverage"
+            ],
+            "stdout_json_equals": {
+              "/summary/manufacturing/lvs/opens": 2,
+              "/summary/manufacturing/lvs/anchored_pads": 0
+            }
+          }
+        },
+        {
+          "argv": [
+            "check",
+            "{proj}",
+            "--json",
+            "--compact",
+            "--gerber",
+            "empty.zip"
+          ],
+          "expect": {
+            "exit_code": 3,
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "schema": "eprj3-signoff/error@1",
+            "status": "ERROR",
+            "error_code": "E_PARSE",
+            "message_contains": [
+              "tiny.GTL",
+              "铜层缺少有效几何图元"
+            ],
+            "stdout_json_pointer_ok": [
+              "/schema",
+              "/code",
+              "/message",
+              "/status"
+            ]
+          }
+        },
+        {
+          "argv": [
+            "check",
+            "{proj}",
+            "--json",
+            "--compact",
+            "--gerber",
+            "header.zip"
+          ],
+          "expect": {
+            "exit_code": 3,
+            "stderr_not_contains": [
+              "Traceback"
+            ],
+            "schema": "eprj3-signoff/error@1",
+            "status": "ERROR",
+            "error_code": "E_PARSE",
+            "message_contains": [
+              "tiny.GTL",
+              "missing M02"
+            ],
+            "stdout_json_pointer_ok": [
+              "/schema",
+              "/code",
+              "/message",
+              "/status"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "D05",
+      "group": "D",
+      "title": "Excellon 未声明 METRIC 或 INCH",
+      "ops": [
+        {
+          "op": "archive",
+          "path": "fab.zip",
+          "members": {
+            "tiny.DRL": "M48\nT1C0.30\n%\nT1\nX1.0Y1.0\nM30\n"
+          }
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "fab.zip"
+      ],
+      "expect": {
+        "exit_code": 3,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_PARSE",
+        "message_contains": [
+          "tiny.DRL",
+          "missing Excellon units"
+        ],
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "E01",
+      "group": "E",
+      "title": "未知子命令",
+      "ops": [],
+      "argv": [
+        "unknown-board-command"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "stderr_contains": [
+          "unknown-board-command",
+          "usage:"
+        ]
+      }
+    },
+    {
+      "id": "E02",
+      "group": "E",
+      "title": "未知参数",
+      "ops": [],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--no-such-option"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_USAGE",
+        "message_contains": "check 参数错误",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ],
+        "stderr_contains": [
+          "--no-such-option"
+        ]
+      }
+    },
+    {
+      "id": "E03",
+      "group": "E",
+      "title": "输出目录在输入工程内",
+      "ops": [],
+      "argv": [
+        "deliver",
+        "{proj}",
+        "--json",
+        "--out",
+        "{proj}/sub"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_OUTPUT",
+        "message_contains": "输出目录必须在工程外",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "E04",
+      "group": "E",
+      "title": "输出目标已是普通文件",
+      "ops": [
+        {
+          "op": "copy",
+          "src": "tiny.eprj3",
+          "dst": "board/tiny.eprj3"
+        },
+        {
+          "op": "copy",
+          "src": "tiny.esch2",
+          "dst": "board/tiny.esch2"
+        },
+        {
+          "op": "copy",
+          "src": "tiny.epcb2",
+          "dst": "board/tiny.epcb2"
+        },
+        {
+          "op": "write",
+          "path": "existing.txt",
+          "text": "keep\n"
+        }
+      ],
+      "argv": [
+        "deliver",
+        "board",
+        "--json",
+        "--out",
+        "{proj}/existing.txt"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_OUTPUT",
+        "message_contains": "不能是普通文件",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "E05",
+      "group": "E",
+      "title": "deliver 缺少 --out",
+      "ops": [],
+      "argv": [
+        "deliver",
+        "{proj}",
+        "--json"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_USAGE",
+        "message_contains": "deliver 参数错误",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ],
+        "stderr_contains": [
+          "--out"
+        ]
+      }
+    },
+    {
+      "id": "E06",
+      "group": "E",
+      "title": "--max-issues 不是整数",
+      "ops": [],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--max-issues",
+        "abc"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_USAGE",
+        "message_contains": "check 参数错误",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ],
+        "stderr_contains": [
+          "--max-issues",
+          "abc"
+        ]
+      }
+    },
+    {
+      "id": "E07",
+      "group": "E",
+      "title": "错误 JSON 形态抽查及全组统一断言",
+      "ops": [],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact",
+        "--rules",
+        "no-such-file.yaml"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_USAGE",
+        "message_contains": "找不到规则文件 no-such-file.yaml",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    },
+    {
+      "id": "E08",
+      "group": "E",
+      "title": "只读目录不允许创建交付子目录",
+      "ops": [],
+      "readonly_out": true,
+      "argv": [
+        "deliver",
+        "{proj}",
+        "--json",
+        "--out",
+        "{out}/bundle"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "schema": "eprj3-signoff/error@1",
+        "status": "ERROR",
+        "error_code": "E_OUTPUT",
+        "message_contains": "bundle",
+        "stdout_json_pointer_ok": [
+          "/schema",
+          "/code",
+          "/message",
+          "/status"
+        ]
+      }
+    }
+  ]
+}

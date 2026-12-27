@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 import json
 import math
@@ -29,7 +29,7 @@ from gen_gerber import BOARDS, package_path
 _previous = sys.dont_write_bytecode
 try:
     sys.dont_write_bytecode = True
-    from cases._lib import assertions, casegen, ziputil
+    from cases._lib import assertions, casegen, malformed, ziputil
 finally:
     sys.dont_write_bytecode = _previous
 
@@ -239,7 +239,10 @@ def audit_bundle(folder, timeout):
     return stats, errors
 
 
-def pointer_check(value, pointer):
+_PRESENT = object()
+
+
+def pointer_check(value, pointer, expected=_PRESENT):
     if isinstance(pointer, bool):
         return isinstance(value, dict) == pointer
     if not isinstance(pointer, str) or not pointer.startswith("/"):
@@ -248,7 +251,7 @@ def pointer_check(value, pointer):
         for token in pointer[1:].split("/"):
             key = token.replace("~1", "/").replace("~0", "~")
             value = value[int(key)] if isinstance(value, list) else value[key]
-        return True
+        return expected is _PRESENT or (type(value) is type(expected) and value == expected)
     except (ValueError, IndexError, KeyError, TypeError):
         return False
 
@@ -257,11 +260,15 @@ def evaluate(proc, args, expected, malformed=False):
     errors = []
     expected = dict(expected)
     pointers = expected.pop("stdout_json_pointer_ok", [])
+    values = expected.pop("stdout_json_equals", {})
+    for fragment in expected.pop("stderr_contains", []):
+        if fragment not in proc.stderr:
+            errors.append(f"stderr 缺少 {fragment!r}")
     for alias, field in (("error.code", "error_code"), ("file:line", "file_line")):
         if alias in expected:
             expected[field] = expected.pop(alias)
     data = {}
-    if "--json" in args or pointers or proc.stdout.lstrip().startswith("{"):
+    if "--json" in args or pointers or values or proc.stdout.lstrip().startswith("{"):
         try:
             parsed = json.loads(proc.stdout)
             if not isinstance(parsed, dict):
@@ -269,17 +276,27 @@ def evaluate(proc, args, expected, malformed=False):
             data = parsed
         except ValueError:
             errors.append("stdout 不是单个 JSON 对象")
-    if proc.returncode == 5 or "Traceback" in proc.stderr:
-        errors.append("exit 5 或 stderr 出现 Traceback")
-    if malformed and "--json" in args and proc.returncode in (2, 3):
-        nested = data.get("error")
-        if isinstance(nested, dict):
-            data = {**data, **nested}
-        if data.get("schema") != "eprj3-signoff/error@1" or not data.get("code"):
-            errors.append("缺少 error@1 错误包或错误码")
+    if proc.returncode == 5 or "Traceback" in proc.stderr or "Traceback" in proc.stdout:
+        errors.append("exit 5 或输出出现 Traceback")
     for pointer in pointers if isinstance(pointers, list) else [pointers]:
         if not pointer_check(data, pointer):
             errors.append(f"stdout JSON 指针无效 {pointer}")
+    for pointer, value in values.items():
+        if not pointer_check(data, pointer, value):
+            errors.append(f"stdout JSON 值不符 {pointer}")
+    if malformed and "--json" in args and proc.returncode in (2, 3):
+        nested = data.get("error")
+        if nested is not None:
+            if not isinstance(nested, dict) or data.get("ok") is not False or not nested.get("code"):
+                errors.append("嵌套错误包缺少 ok=false 或 error.code")
+            elif "code" in data and data["code"] != nested["code"]:
+                errors.append("错误码不一致")
+            else:
+                data = {**nested, **data}
+        if (data.get("schema") != "eprj3-signoff/error@1" or data.get("status", "ERROR") != "ERROR"
+                or not isinstance(data.get("code"), str) or not data["code"].strip()
+                or not isinstance(data.get("message"), str) or not data["message"].strip()):
+            errors.append("缺少 error@1 错误包、错误码或诊断")
     verdict = assertions.evaluate(expected, data, exit_code=proc.returncode,
                                   stdout=proc.stdout, stderr=proc.stderr)
     errors.extend(verdict["failed"])
@@ -315,7 +332,9 @@ def execute(options, paths, cmd, *, malformed=False):
         if "coverage" in data:
             stats["coverage_complete"] = data["coverage"].get("complete")
     stats.update(kind=kind, exit=proc.returncode, elapsed_ms=elapsed(start))
-    if "Traceback" in proc.stderr:
+    if malformed and proc.returncode in (2, 3) and "--json" in args:
+        stats["error_code"] = data.get("code")
+    if "Traceback" in proc.stderr or "Traceback" in proc.stdout:
         stats["traceback"] = True
     return stats, errors, data
 
@@ -363,7 +382,9 @@ def materialize_bad(case, row, dest):
 
     for op in row.get("ops", []):
         verb = op["op"]
-        if verb in ("write", "write_text", "mkdir", "remove", "delete", "copy"):
+        if verb in ("archive", "transcode", "replace_line"):
+            malformed.apply(local(op["path"]), op)
+        elif verb in ("write", "write_text", "mkdir", "remove", "delete", "copy"):
             path = local(op.get("path") or op.get("file") or op["dst"])
             if verb == "mkdir":
                 path.mkdir(parents=True, exist_ok=True)
@@ -402,10 +423,15 @@ def variant(options, key, case, row, repeat):
                 else:
                     result["selfchecked"] = True
             paths = placeholders(dest, key, work/"deliver")
-            for cmd in commands(row):
-                stats, errors, _ = execute(options, paths, cmd, malformed=bad)
-                result["steps"].append(stats)
-                result["failures"].extend(errors)
+            readonly = bad and row.get("readonly_out")
+            with (malformed.readonly_parent(paths["out"]) if readonly else nullcontext()) as reason:
+                if reason:
+                    result["steps"].append(dict(kind="deliver", skipped=reason))
+                else:
+                    for cmd in commands(row):
+                        stats, errors, _ = execute(options, paths, cmd, malformed=bad)
+                        result["steps"].append(stats)
+                        result["failures"].extend(errors)
             if not result["steps"]:
                 result["failures"].append("缺少命令")
     except INPUT_ERRORS as exc:
@@ -429,7 +455,7 @@ def run_variants(options, key, case):
                 covered.update(rule_ids(cmd.get("expect", {})))
     # Independent processes share no output paths. Collect in manifest order.
     with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
-        jobs = [pool.submit(variant, options, key, case, row, options.selfcheck and i < 2)
+        jobs = [pool.submit(variant, options, key, case, row, options.selfcheck and (bad or i < 2))
                 for i, row in enumerate(items)]
         results = [job.result() for job in jobs]
     failures = [r for r in results if r["failures"]]

@@ -54,6 +54,8 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
     for path in list_source_files(project_dir):
         try:
             s = summarize_file(path)
+        except UnicodeDecodeError as exc:
+            return _error(args, 3, "E_ENCODING", f"{path} 不是有效的 UTF-8 源文件：{exc}")
         except RecordParseError as exc:
             return _error(args, 3, "E_PARSE", str(exc))
         files.append(
