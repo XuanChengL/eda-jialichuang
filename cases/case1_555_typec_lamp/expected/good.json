@@ -1,0 +1,202 @@
+{
+  "cmd": [
+    {
+      "name": "reconcile",
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "exact_rules": [],
+        "counts": {
+          "errors": 0,
+          "warnings": 0
+        },
+        "status": "PASS",
+        "stderr_not_contains": [
+          "Traceback"
+        ]
+      }
+    },
+    {
+      "name": "reconcile_xlsx",
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom_xlsx}",
+        "--cpl",
+        "{cpl_xlsx}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "exact_rules": [],
+        "counts": {
+          "errors": 0,
+          "warnings": 0
+        },
+        "status": "PASS",
+        "stderr_not_contains": [
+          "Traceback"
+        ]
+      }
+    },
+    {
+      "name": "check",
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--gerber",
+        "{gerber}",
+        "--strict",
+        "--require-coverage"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "exact_rules": [],
+        "counts": {
+          "errors": 0,
+          "warnings": 0
+        },
+        "status": "PASS",
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "coverage_complete": true,
+        "forbid_rules": [
+          "AFE_CLAMP_MISSING",
+          "AFE_GUARD_RING_WRONG_NET",
+          "AFE_RC_STAGE_COUNT",
+          "AFE_TIA_FEEDBACK_MISSING",
+          "BOM_CCODE_MISMATCH",
+          "BOM_DNP_CONFLICT",
+          "BOM_DNP_LEAK",
+          "BOM_DNP_UNKNOWN",
+          "BOM_DUPLICATE_DESIGNATOR",
+          "BOM_ENCODING_FALLBACK",
+          "BOM_EXTRA_COMPONENT",
+          "BOM_FOOTPRINT_MISMATCH",
+          "BOM_MISSING_COMPONENT",
+          "BOM_QTY_MISMATCH",
+          "BOM_RANGE_REVERSED",
+          "BOM_SIDE_QTY_MISMATCH",
+          "CCODE_MISMATCH",
+          "CLEARANCE_VIOLATION",
+          "CONNECTOR_POWER_GND_SWAP",
+          "CONNECTOR_REVERSE_SHORT",
+          "CONNECTOR_VOLTAGE_CONFLICT",
+          "CPL_DNP_LEAK",
+          "CPL_DUPLICATE_DESIGNATOR",
+          "CPL_EXTRA_COMPONENT",
+          "CPL_FRAME_UNRESOLVED",
+          "CPL_LAYER_MISMATCH",
+          "CPL_MISSING_COMPONENT",
+          "CPL_ORIGIN_OFFSET",
+          "CPL_PIN1_DRIFT",
+          "CPL_POS_DRIFT",
+          "CPL_ROTATION_DRIFT",
+          "CREEPAGE_VIOLATION",
+          "DNP_MISMATCH",
+          "DRILL_VIA_MISMATCH",
+          "DUPLICATE_PCB_COMPONENT",
+          "EN_DEFAULT_STATE_UNSAFE",
+          "EN_FLOATING",
+          "FOOTPRINT_MISMATCH",
+          "GERBER_LVS_OPEN",
+          "GERBER_LVS_SHORT",
+          "HOT_LOOP_AREA_LARGE",
+          "INTERLOCK_BYPASSED",
+          "INTERLOCK_DYNAMIC_UNVERIFIED",
+          "IPC2221_NECK_BOTTLENECK",
+          "IR_DROP_EXCEEDED",
+          "ISO_BAND_INTRUSION",
+          "KELVIN_SENSE_ERROR",
+          "LED_OVERCURRENT",
+          "MISSING_CCODE",
+          "MULTI_PART_SPLIT",
+          "NETLIST_SCH_PCB_MISMATCH",
+          "PCB_ONLY_COMPONENT",
+          "POLARITY_REVERSED",
+          "POUR_RESULT_UNVERIFIED",
+          "POWER_ASSEMBLY_UNKNOWN",
+          "POWER_BATTERY_BACKFEED",
+          "POWER_DEPENDENCY_CYCLE",
+          "POWER_MUTEX_VIOLATION",
+          "POWER_PATH_DISCONNECTED",
+          "POWER_RAIL_GND_SHORT",
+          "POWER_SELECTION_MISSING",
+          "POWER_SOURCE_COLLISION",
+          "POWER_VREF_VDDA_SHORT",
+          "RETURN_PATH_SPLIT_CROSSING",
+          "SCH_ONLY_COMPONENT",
+          "SILK_EXPORT_ORIENTATION_MISMATCH",
+          "SILK_SOURCE_MIRROR_SUSPECT",
+          "STACKUP_UNIT_AMBIGUOUS",
+          "STENCIL_AREA_RATIO_LOW",
+          "THERMAL_HOTSPOT_EXCEEDED",
+          "VIA_CURRENT_OVERLOAD",
+          "VIA_PLATING_UNKNOWN"
+        ]
+      }
+    },
+    {
+      "name": "deliver",
+      "argv": [
+        "deliver",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--gerber",
+        "{gerber}",
+        "--out",
+        "{out}",
+        "--json"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "status": "PASS",
+        "schema": "eprj3-signoff/deliver@1",
+        "stderr_not_contains": [
+          "Traceback"
+        ]
+      }
+    },
+    {
+      "name": "gcc",
+      "argv": [
+        "gcc",
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-pedantic",
+        "-Werror",
+        "-fsyntax-only",
+        "{out}/board_pins.h"
+      ],
+      "expect": {
+        "exit_code": 0
+      }
+    }
+  ]
+}

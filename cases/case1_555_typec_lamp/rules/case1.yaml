@@ -1,0 +1,73 @@
+schema_version: 1
+board: case1_555_typec_lamp
+variant: good
+sources:
+  - {id: usb_vbus, net: VBUS_5V, voltage_v: 5.0, tolerance_v: 0.25, current_limit_a: 0.6, parallel_allowed: false}
+  - {id: battery,  net: VBAT,    voltage_v: 3.7, tolerance_v: 0.2,  parallel_allowed: false}
+rails:
+  - {net: VBUS_5V, voltage_v: 5.0, tolerance_v: 0.25, current_a: 0.6, ground_net: GND}
+  - {net: VBAT,    voltage_v: 3.7, tolerance_v: 0.2,  current_a: 0.6, ground_net: GND}
+  - {net: VSYS,    voltage_v: 5.0, tolerance_v: 0.25, current_a: 0.6, ground_net: GND}
+links:
+  - {ref: JP1, from: VBUS_5V, to: VSYS}
+  - {ref: JP2, from: VBAT,    to: VSYS}
+mutex:
+  - {id: power_select, refs: [JP1, JP2], min_fitted: 1, max_fitted: 1}
+forbidden_paths:
+  - {id: bat_backfeed, from: VBUS_5V, to: VBAT, mode: battery_backfeed}
+testpoints:
+  - {net: VBUS_5V, ref: TP1, pin: "1"}
+  - {net: VBAT, ref: TP2, pin: "1"}
+  - {net: VSYS, ref: TP3, pin: "1"}
+  - {net: GND,  ref: TP4, pin: "1"}
+connectors:
+  - ref: J1
+    footprint_group: USB_C_16P
+    pins:
+      - {pin: A4, net: VBUS_5V, role: POWER_POSITIVE}
+      - {pin: A1, net: GND, role: GROUND}
+      - {pin: A5, net: CC1, role: SIGNAL, voltage_v: 5.0}
+      - {pin: B5, net: CC2, role: SIGNAL, voltage_v: 5.0}
+  - ref: J2
+    footprint_group: PH2_0_2P_BAT
+    reversible: false
+    pins:
+      - {pin: 1, net: VBAT, role: BATTERY}
+      - {pin: 2, net: GND,  role: GROUND}
+  - ref: J3
+    footprint_group: XH2_54_2P
+    reversible: false
+    pins:
+      - {pin: 1, net: VSYS, role: POWER_POSITIVE, voltage_v: 5.0}
+      - {pin: 2, net: GND,  role: GROUND}
+polarity:
+  - {ref: D1, anode_net: LED_A, cathode_net: GND, anode_pin: 1, cathode_pin: 2}
+led_overcurrent:
+  - {ref: D1, resistor: R_LED, anode_pin: 1, cathode_pin: 2, anode_net: LED_A, cathode_net: GND, supply_net: OUT_555, supply_v: 5.0, vf_v: 2.0, max_current_a: 0.02}
+manufacturing:
+  stencil_thickness_mm: 0.12
+  stencil_min_area_ratio: 0.66
+stackup:
+  unit: mil
+  layer_count: 2
+  via_plating_mm: 0.025
+power_integrity:
+  grid_step_mm: 0.8
+  max_nodes_per_net: 4000
+  max_drop_v: 0.05
+  ipc2221_delta_t_c: 10
+  neck_min_current_a: 0.1
+  via_ipc_delta_t_c: 10
+  sources:
+    - {net: VBUS_5V, ref: J1, pin: A4, voltage_v: 5.0}
+    - {net: VBAT,    ref: J2, pin: 1,  voltage_v: 3.7}
+    - {net: VSYS,    ref: JP1, pin: 2, voltage_v: 5.0}
+  loads:
+    - {net: VBUS_5V, ref: U1, pin: 4, current_a: 0.6}
+    - {net: VBAT,    ref: U1, pin: 5, current_a: 0.6}
+    - {net: VSYS,    ref: U2, pin: 8, current_a: 0.012}
+thermal:
+  delta_t_c: 10
+  copper_oz: 1
+hot_loops:
+  - {id: hl_u1_c1, converter: U1, input_cap: C1, vin_net: VBUS_5V, gnd_net: GND, vin_pin: 4, gnd_pin: 3, cap_pos_pin: 1, cap_neg_pin: 2, max_area_mm2: 4}

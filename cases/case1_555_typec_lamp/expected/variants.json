@@ -1,0 +1,2606 @@
+{
+  "variants": [
+    {
+      "id": "M01",
+      "title": "U1 原理图分部料号冲突",
+      "group": "M",
+      "ops": [
+        {
+          "op": "dup_component",
+          "file": "sch",
+          "ref": "U1",
+          "set": {
+            "Supplier Part": "C9999911"
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--strict",
+        "--bom",
+        "{bom}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "MULTI_PART_SPLIT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "M02",
+      "title": "U2 在 PCB 重复出现",
+      "group": "M",
+      "ops": [
+        {
+          "op": "dup_component",
+          "file": "pcb",
+          "ref": "U2",
+          "set": {}
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--strict",
+        "--bom",
+        "{bom}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "DUPLICATE_PCB_COMPONENT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "M03",
+      "title": "R_LED 两端缺料号",
+      "group": "M",
+      "ops": [
+        {
+          "op": "attr",
+          "file": "sch",
+          "ref": "R_LED",
+          "set": {
+            "Supplier Part": ""
+          }
+        },
+        {
+          "op": "attr",
+          "file": "pcb",
+          "ref": "R_LED",
+          "set": {
+            "Supplier Part": ""
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--strict",
+        "--bom",
+        "{bom}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "MISSING_CCODE:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "M04",
+      "title": "PCB 缺 C4",
+      "group": "M",
+      "ops": [
+        {
+          "op": "drop_component",
+          "file": "pcb",
+          "ref": "C4"
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--strict",
+        "--bom",
+        "{bom}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "SCH_ONLY_COMPONENT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 2,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "M05",
+      "title": "原理图缺 R2",
+      "group": "M",
+      "ops": [
+        {
+          "op": "drop_component",
+          "file": "sch",
+          "ref": "R2"
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--strict",
+        "--bom",
+        "{bom}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "PCB_ONLY_COMPONENT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "M06",
+      "title": "R1 料号不一致",
+      "group": "M",
+      "ops": [
+        {
+          "op": "attr",
+          "file": "pcb",
+          "ref": "R1",
+          "set": {
+            "Supplier Part": "C9999912"
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--strict",
+        "--bom",
+        "{bom}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "CCODE_MISMATCH:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 2,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "M07",
+      "title": "R1 封装不一致",
+      "group": "M",
+      "ops": [
+        {
+          "op": "attr",
+          "file": "pcb",
+          "ref": "R1",
+          "set": {
+            "Footprint": "R0805"
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--strict",
+        "--bom",
+        "{bom}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "FOOTPRINT_MISMATCH:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 2,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "M08",
+      "title": "JP2 两端装配状态不一致",
+      "group": "M",
+      "ops": [
+        {
+          "op": "attr",
+          "file": "sch",
+          "ref": "JP2",
+          "set": {
+            "DNP": false
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--strict",
+        "--bom",
+        "{bom}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "DNP_MISMATCH:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "B01",
+      "title": "BOM 缺 C4",
+      "group": "B",
+      "ops": [
+        {
+          "op": "csv_drop",
+          "file": "bom",
+          "where": {
+            "Designator": "C4"
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "BOM_MISSING_COMPONENT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "B02",
+      "title": "BOM 多出 R99",
+      "group": "B",
+      "ops": [
+        {
+          "op": "csv_append",
+          "file": "bom",
+          "row": [
+            "R99",
+            "C9999999",
+            "R0603",
+            1,
+            "no",
+            "Fit",
+            1,
+            0
+          ]
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "BOM_EXTRA_COMPONENT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "B03",
+      "title": "BOM 重复 R4",
+      "group": "B",
+      "ops": [
+        {
+          "op": "csv_dup",
+          "file": "bom",
+          "where": {
+            "Designator": "R4"
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "BOM_DUPLICATE_DESIGNATOR:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "B04",
+      "title": "BOM 混入不装的 JP2",
+      "group": "B",
+      "ops": [
+        {
+          "op": "csv_append",
+          "file": "bom",
+          "row": [
+            "JP2",
+            "C9000002",
+            "PH2.0-2P",
+            1,
+            "no",
+            "Fit",
+            1,
+            0
+          ]
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "BOM_DNP_LEAK:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 4,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "B05",
+      "title": "R4 装配列冲突",
+      "group": "B",
+      "ops": [
+        {
+          "op": "csv_patch",
+          "file": "bom",
+          "where": {
+            "Designator": "R4"
+          },
+          "set": {
+            "Assembly": "DNP"
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "BOM_DNP_CONFLICT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 5,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "B06",
+      "title": "R4 数量错误",
+      "group": "B",
+      "ops": [
+        {
+          "op": "csv_patch",
+          "file": "bom",
+          "where": {
+            "Designator": "R4"
+          },
+          "set": {
+            "Qty": 2
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "BOM_QTY_MISMATCH:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 2,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "B07",
+      "title": "R4 正反面数量错误",
+      "group": "B",
+      "ops": [
+        {
+          "op": "csv_patch",
+          "file": "bom",
+          "where": {
+            "Designator": "R4"
+          },
+          "set": {
+            "Top": 0,
+            "Bottom": 1
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "BOM_SIDE_QTY_MISMATCH:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "B08",
+      "title": "R1 采购料号不符",
+      "group": "B",
+      "ops": [
+        {
+          "op": "csv_patch",
+          "file": "bom",
+          "where": {
+            "Designator": "R1"
+          },
+          "set": {
+            "LCSC Part": "C9999913"
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "BOM_CCODE_MISMATCH:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "B09",
+      "title": "R1 采购封装不符",
+      "group": "B",
+      "ops": [
+        {
+          "op": "csv_patch",
+          "file": "bom",
+          "where": {
+            "Designator": "R1"
+          },
+          "set": {
+            "Footprint": "R0805"
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "BOM_FOOTPRINT_MISMATCH:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "C01",
+      "title": "CPL 缺 U2",
+      "group": "C",
+      "ops": [
+        {
+          "op": "csv_drop",
+          "file": "cpl",
+          "where": {
+            "Designator": "U2"
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "CPL_MISSING_COMPONENT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "C02",
+      "title": "CPL 多出 R99",
+      "group": "C",
+      "ops": [
+        {
+          "op": "csv_append",
+          "file": "cpl",
+          "row": [
+            "R99",
+            10,
+            10,
+            "Top",
+            0,
+            10,
+            10
+          ]
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "CPL_EXTRA_COMPONENT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "C03",
+      "title": "CPL 重复 R4",
+      "group": "C",
+      "ops": [
+        {
+          "op": "csv_dup",
+          "file": "cpl",
+          "where": {
+            "Designator": "R4"
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "CPL_DUPLICATE_DESIGNATOR:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "C04",
+      "title": "CPL 混入不装的 JP2",
+      "group": "C",
+      "ops": [
+        {
+          "op": "csv_append",
+          "file": "cpl",
+          "row": [
+            "JP2",
+            27,
+            11,
+            "Top",
+            0,
+            27,
+            12
+          ]
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "CPL_DNP_LEAK:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "C05",
+      "title": "J2 贴装面翻转",
+      "group": "C",
+      "ops": [
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "J2"
+          },
+          "set": {
+            "Layer": "Bottom"
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "CPL_LAYER_MISMATCH:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "C06",
+      "title": "R4 中心偏移 0.5 mm",
+      "group": "C",
+      "ops": [
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "R4"
+          },
+          "set": {
+            "Mid X (mm)": 33.5
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "CPL_POS_DRIFT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "C07",
+      "title": "U1 旋转 90°",
+      "group": "C",
+      "ops": [
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "U1"
+          },
+          "set": {
+            "Rotation": 90
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "CPL_ROTATION_DRIFT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "C08",
+      "title": "U2 一脚偏移 0.3 mm",
+      "group": "C",
+      "ops": [
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "U2"
+          },
+          "set": {
+            "Pin1X (mm)": 40.3
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "CPL_PIN1_DRIFT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    {
+      "id": "C09",
+      "title": "贴装表原点平移 100 mm 并校正",
+      "group": "C",
+      "ops": [
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "U1"
+          },
+          "set": {
+            "Mid X (mm)": 122.5,
+            "Mid Y (mm)": 114.4,
+            "Pin1X (mm)": 120.0,
+            "Pin1Y (mm)": 116.8
+          }
+        },
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "U2"
+          },
+          "set": {
+            "Mid X (mm)": 137.5,
+            "Mid Y (mm)": 111.0,
+            "Pin1X (mm)": 140.0,
+            "Pin1Y (mm)": 108.0
+          }
+        },
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "J1"
+          },
+          "set": {
+            "Mid X (mm)": 104.25,
+            "Mid Y (mm)": 113.0,
+            "Pin1X (mm)": 102.0,
+            "Pin1Y (mm)": 120.0
+          }
+        },
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "J2"
+          },
+          "set": {
+            "Mid X (mm)": 110.0,
+            "Mid Y (mm)": 125.0,
+            "Pin1X (mm)": 110.0,
+            "Pin1Y (mm)": 124.0
+          }
+        },
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "J3"
+          },
+          "set": {
+            "Mid X (mm)": 146.26999999999998,
+            "Mid Y (mm)": 104.0,
+            "Pin1X (mm)": 145.0,
+            "Pin1Y (mm)": 104.0
+          }
+        },
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "JP1"
+          },
+          "set": {
+            "Mid X (mm)": 110.0,
+            "Mid Y (mm)": 111.0,
+            "Pin1X (mm)": 110.0,
+            "Pin1Y (mm)": 112.0
+          }
+        },
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "R1"
+          },
+          "set": {
+            "Mid X (mm)": 107.0,
+            "Mid Y (mm)": 117.0,
+            "Pin1X (mm)": 107.0,
+            "Pin1Y (mm)": 116.0
+          }
+        },
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "R2"
+          },
+          "set": {
+            "Mid X (mm)": 107.0,
+            "Mid Y (mm)": 107.0,
+            "Pin1X (mm)": 107.0,
+            "Pin1Y (mm)": 108.0
+          }
+        },
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "R3"
+          },
+          "set": {
+            "Mid X (mm)": 118.0,
+            "Mid Y (mm)": 116.0,
+            "Pin1X (mm)": 118.0,
+            "Pin1Y (mm)": 115.2
+          }
+        },
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "R4"
+          },
+          "set": {
+            "Mid X (mm)": 133.0,
+            "Mid Y (mm)": 109.0,
+            "Pin1X (mm)": 133.0,
+            "Pin1Y (mm)": 108.0
+          }
+        },
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "R5"
+          },
+          "set": {
+            "Mid X (mm)": 131.5,
+            "Mid Y (mm)": 111.0,
+            "Pin1X (mm)": 131.5,
+            "Pin1Y (mm)": 110.0
+          }
+        },
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "R_LED"
+          },
+          "set": {
+            "Mid X (mm)": 145.0,
+            "Mid Y (mm)": 112.0,
+            "Pin1X (mm)": 144.0,
+            "Pin1Y (mm)": 112.0
+          }
+        },
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "C1"
+          },
+          "set": {
+            "Mid X (mm)": 118.0,
+            "Mid Y (mm)": 112.8,
+            "Pin1X (mm)": 118.0,
+            "Pin1Y (mm)": 112.0
+          }
+        },
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "C2"
+          },
+          "set": {
+            "Mid X (mm)": 136.0,
+            "Mid Y (mm)": 115.5,
+            "Pin1X (mm)": 135.0,
+            "Pin1Y (mm)": 115.5
+          }
+        },
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "C3"
+          },
+          "set": {
+            "Mid X (mm)": 128.0,
+            "Mid Y (mm)": 121.0,
+            "Pin1X (mm)": 127.0,
+            "Pin1Y (mm)": 121.0
+          }
+        },
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "C4"
+          },
+          "set": {
+            "Mid X (mm)": 136.0,
+            "Mid Y (mm)": 106.0,
+            "Pin1X (mm)": 135.0,
+            "Pin1Y (mm)": 106.0
+          }
+        },
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "C_TIM"
+          },
+          "set": {
+            "Mid X (mm)": 143.0,
+            "Mid Y (mm)": 110.0,
+            "Pin1X (mm)": 142.0,
+            "Pin1Y (mm)": 110.0
+          }
+        },
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "D1"
+          },
+          "set": {
+            "Mid X (mm)": 146.0,
+            "Mid Y (mm)": 115.0,
+            "Pin1X (mm)": 146.0,
+            "Pin1Y (mm)": 114.0
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "must_rules": [
+          "CPL_ORIGIN_OFFSET:WARN:INFERRED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 0,
+          "warnings": 1
+        },
+        "evidence_contains": {
+          "CPL_ORIGIN_OFFSET": {
+            "offset_mm": [
+              100,
+              100
+            ]
+          }
+        }
+      },
+      "cmd": [
+        {
+          "name": "initial",
+          "argv": [
+            "reconcile",
+            "{proj}",
+            "--json",
+            "--bom",
+            "{bom}",
+            "--cpl",
+            "{cpl}"
+          ],
+          "expect": {
+            "exit_code": 0,
+            "must_rules": [
+              "CPL_ORIGIN_OFFSET:WARN:INFERRED"
+            ],
+            "stderr_not_contains": [
+              "Traceback (most recent call last)"
+            ],
+            "counts": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "evidence_contains": {
+              "CPL_ORIGIN_OFFSET": {
+                "offset_mm": [
+                  100,
+                  100
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "control",
+          "argv": [
+            "reconcile",
+            "{proj}",
+            "--json",
+            "--bom",
+            "{bom}",
+            "--cpl",
+            "{cpl}",
+            "--origin-mm",
+            "-100",
+            "-100"
+          ],
+          "expect": {
+            "exit_code": 0,
+            "exact_rules": [],
+            "counts": {
+              "errors": 0,
+              "warnings": 0
+            },
+            "status": "PASS",
+            "stderr_not_contains": [
+              "Traceback"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "C10",
+      "title": "U1 缺一脚坐标",
+      "group": "C",
+      "ops": [
+        {
+          "op": "csv_patch",
+          "file": "cpl",
+          "where": {
+            "Designator": "U1"
+          },
+          "set": {
+            "Pin1X (mm)": "",
+            "Pin1Y (mm)": ""
+          }
+        }
+      ],
+      "argv": [
+        "reconcile",
+        "{proj}",
+        "--json",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--strict"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "CPL_FRAME_UNRESOLVED:ERROR:INFERRED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        },
+        "evidence_contains": {
+          "CPL_FRAME_UNRESOLVED": {
+            "missing": [
+              "CPL 一脚坐标"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "N01",
+      "title": "R5.1 接错定时网",
+      "group": "N",
+      "ops": [
+        {
+          "op": "set_pad_net",
+          "file": "pcb",
+          "ref": "R5",
+          "pin": "1",
+          "net": "TIM_RC"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "NETLIST_SCH_PCB_MISMATCH:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        },
+        "coverage_complete": false
+      }
+    },
+    {
+      "id": "P01",
+      "title": "双跳线同时实装",
+      "group": "P",
+      "ops": [
+        {
+          "op": "attr",
+          "file": "sch",
+          "ref": "JP2",
+          "set": {
+            "DNP": false
+          }
+        },
+        {
+          "op": "attr",
+          "file": "pcb",
+          "ref": "JP2",
+          "set": {
+            "DNP": false
+          }
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "POWER_MUTEX_VIOLATION:ERROR:CONFIRMED",
+          "POWER_SOURCE_COLLISION:ERROR:CONFIRMED",
+          "POWER_BATTERY_BACKFEED:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 3,
+          "warnings": 0
+        },
+        "evidence_contains": {
+          "POWER_MUTEX_VIOLATION": {
+            "witness_path": [
+              "VBUS_5V",
+              "JP1",
+              "VSYS",
+              "JP2",
+              "VBAT"
+            ]
+          }
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "P02",
+      "title": "双跳线均不装",
+      "group": "P",
+      "ops": [
+        {
+          "op": "attr",
+          "file": "sch",
+          "ref": "JP1",
+          "set": {
+            "DNP": true
+          }
+        },
+        {
+          "op": "attr",
+          "file": "pcb",
+          "ref": "JP1",
+          "set": {
+            "DNP": true
+          }
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "must_rules": [
+          "POWER_SELECTION_MISSING:WARN:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 0,
+          "warnings": 1
+        },
+        "coverage_complete": false,
+        "forbid_rules": [
+          "POWER_MUTEX_VIOLATION",
+          "POWER_SOURCE_COLLISION"
+        ]
+      },
+      "cmd": [
+        {
+          "name": "initial",
+          "argv": [
+            "check",
+            "{proj}",
+            "--rules",
+            "{rules}",
+            "--json",
+            "--compact"
+          ],
+          "expect": {
+            "exit_code": 0,
+            "must_rules": [
+              "POWER_SELECTION_MISSING:WARN:CONFIRMED"
+            ],
+            "stderr_not_contains": [
+              "Traceback (most recent call last)"
+            ],
+            "counts": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "coverage_complete": false,
+            "forbid_rules": [
+              "POWER_MUTEX_VIOLATION",
+              "POWER_SOURCE_COLLISION"
+            ]
+          }
+        },
+        {
+          "name": "control",
+          "argv": [
+            "check",
+            "{proj}",
+            "--rules",
+            "{rules}",
+            "--json",
+            "--compact",
+            "--strict"
+          ],
+          "expect": {
+            "exit_code": 1,
+            "must_rules": [
+              "POWER_SELECTION_MISSING:WARN:CONFIRMED"
+            ],
+            "stderr_not_contains": [
+              "Traceback (most recent call last)"
+            ],
+            "counts": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "coverage_complete": false,
+            "forbid_rules": [
+              "POWER_MUTEX_VIOLATION",
+              "POWER_SOURCE_COLLISION"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "title": "R3 零欧短接系统电源",
+      "group": "P",
+      "ops": [
+        {
+          "op": "attr",
+          "file": "pcb",
+          "ref": "R3",
+          "set": {
+            "Value": "0R"
+          }
+        },
+        {
+          "op": "set_pad_net",
+          "file": "pcb",
+          "ref": "R3",
+          "pin": "1",
+          "net": "VSYS"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "POWER_RAIL_GND_SHORT:ERROR:CONFIRMED",
+          "NETLIST_SCH_PCB_MISMATCH:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 3,
+          "warnings": 0
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "P04",
+      "title": "添加系统电源反馈依赖",
+      "group": "P",
+      "ops": [
+        {
+          "op": "yaml_add",
+          "file": "rules",
+          "path": "",
+          "key": "converters",
+          "value": [
+            {
+              "ref": "U2",
+              "input": "VSYS",
+              "output": "VBUS_5V"
+            }
+          ]
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "POWER_DEPENDENCY_CYCLE:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        },
+        "evidence_contains": {
+          "POWER_DEPENDENCY_CYCLE": {
+            "graph": "power"
+          }
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "P05",
+      "title": "JP2 装配标志未知",
+      "group": "P",
+      "ops": [
+        {
+          "op": "csv_patch",
+          "file": "bom",
+          "where": {
+            "Designator": "JP2"
+          },
+          "set": {
+            "DNP": "maybe"
+          }
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--bom",
+        "{bom}",
+        "--require-coverage"
+      ],
+      "expect": {
+        "exit_code": 4,
+        "must_rules": [
+          "BOM_DNP_UNKNOWN:WARN:INFERRED",
+          "POWER_ASSEMBLY_UNKNOWN:WARN:INFERRED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 0,
+          "warnings": 2
+        },
+        "coverage_complete": false
+      },
+      "cmd": [
+        {
+          "name": "initial",
+          "argv": [
+            "check",
+            "{proj}",
+            "--rules",
+            "{rules}",
+            "--json",
+            "--compact",
+            "--bom",
+            "{bom}",
+            "--require-coverage"
+          ],
+          "expect": {
+            "exit_code": 4,
+            "must_rules": [
+              "BOM_DNP_UNKNOWN:WARN:INFERRED",
+              "POWER_ASSEMBLY_UNKNOWN:WARN:INFERRED"
+            ],
+            "stderr_not_contains": [
+              "Traceback (most recent call last)"
+            ],
+            "counts": {
+              "errors": 0,
+              "warnings": 2
+            },
+            "coverage_complete": false
+          }
+        },
+        {
+          "name": "control",
+          "argv": [
+            "check",
+            "{proj}",
+            "--rules",
+            "{rules}",
+            "--json",
+            "--compact",
+            "--bom",
+            "{bom}"
+          ],
+          "expect": {
+            "exit_code": 0,
+            "must_rules": [
+              "BOM_DNP_UNKNOWN:WARN:INFERRED",
+              "POWER_ASSEMBLY_UNKNOWN:WARN:INFERRED"
+            ],
+            "stderr_not_contains": [
+              "Traceback (most recent call last)"
+            ],
+            "counts": {
+              "errors": 0,
+              "warnings": 2
+            },
+            "coverage_complete": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "S01",
+      "title": "J3 与 J2 同组且电源地反接",
+      "group": "S",
+      "ops": [
+        {
+          "op": "set_pad_net",
+          "file": "pcb",
+          "ref": "J3",
+          "pin": "1",
+          "net": "GND"
+        },
+        {
+          "op": "set_pad_net",
+          "file": "pcb",
+          "ref": "J3",
+          "pin": "2",
+          "net": "VSYS"
+        },
+        {
+          "op": "yaml_patch",
+          "file": "rules",
+          "path": "connectors.2.footprint_group",
+          "value": "PH2_0_2P_BAT"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "CONNECTOR_POWER_GND_SWAP:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 3,
+          "warnings": 0
+        },
+        "evidence_contains": {
+          "CONNECTOR_POWER_GND_SWAP": {
+            "contacts": [
+              [
+                {
+                  "ref": "J2",
+                  "net": "VBAT"
+                },
+                {
+                  "ref": "J3",
+                  "net": "GND"
+                }
+              ]
+            ]
+          }
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "S02",
+      "title": "J3 可反插",
+      "group": "S",
+      "ops": [
+        {
+          "op": "yaml_patch",
+          "file": "rules",
+          "path": "connectors.2.reversible",
+          "value": true
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "CONNECTOR_REVERSE_SHORT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "S03",
+      "title": "J2 与 J3 同组异压",
+      "group": "S",
+      "ops": [
+        {
+          "op": "yaml_patch",
+          "file": "rules",
+          "path": "connectors.2.footprint_group",
+          "value": "PH2_0_2P_BAT"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "CONNECTOR_VOLTAGE_CONFLICT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "S04",
+      "title": "D1 极性反接",
+      "group": "S",
+      "ops": [
+        {
+          "op": "set_pad_net",
+          "file": "pcb",
+          "ref": "D1",
+          "pin": "1",
+          "net": "GND"
+        },
+        {
+          "op": "set_pad_net",
+          "file": "pcb",
+          "ref": "D1",
+          "pin": "2",
+          "net": "LED_A"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "POLARITY_REVERSED:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 3,
+          "warnings": 0
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "S05",
+      "title": "限流电阻降至 10 Ω",
+      "group": "S",
+      "ops": [
+        {
+          "op": "attr",
+          "file": "sch",
+          "ref": "R_LED",
+          "set": {
+            "Value": "10R"
+          }
+        },
+        {
+          "op": "attr",
+          "file": "pcb",
+          "ref": "R_LED",
+          "set": {
+            "Value": "10R"
+          }
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "LED_OVERCURRENT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        },
+        "evidence_contains": {
+          "LED_OVERCURRENT": {
+            "calculated_current_a": 0.3,
+            "max_current_a": 0.02
+          }
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "G01",
+      "title": "光绘铜桥短接 VSYS 与 GND",
+      "group": "G",
+      "ops": [
+        {
+          "op": "gerber_op",
+          "action": "add_trace",
+          "layer": "GTL",
+          "points": [
+            [
+              35,
+              6
+            ],
+            [
+              37,
+              6
+            ]
+          ],
+          "width_mm": 0.2
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "GERBER_LVS_SHORT:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        },
+        "coverage_complete": true,
+        "forbid_rules": [
+          "GERBER_LVS_OPEN"
+        ]
+      }
+    },
+    {
+      "id": "G02",
+      "title": "删除输出线并重生成光绘",
+      "group": "G",
+      "ops": [
+        {
+          "op": "drop_record",
+          "file": "pcb",
+          "kind": "LINE",
+          "pred": {
+            "netName": "OUT_555"
+          }
+        },
+        {
+          "op": "regen_gerber",
+          "file": "gerber"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "GERBER_LVS_OPEN:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        },
+        "evidence_contains": {
+          "GERBER_LVS_OPEN": {
+            "clusters": [
+              {
+                "pads": [
+                  {
+                    "net": "OUT_555",
+                    "ref": "U2"
+                  }
+                ]
+              },
+              {
+                "pads": [
+                  {
+                    "net": "OUT_555",
+                    "ref": "R_LED"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "coverage_complete": true,
+        "forbid_rules": [
+          "GERBER_LVS_SHORT"
+        ]
+      }
+    },
+    {
+      "id": "G03",
+      "title": "移除第 1 个钻孔",
+      "group": "G",
+      "ops": [
+        {
+          "op": "gerber_op",
+          "action": "drop_drill",
+          "index": 0
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "DRILL_VIA_MISMATCH:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 2,
+          "warnings": 0
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "G04",
+      "title": "顶层只有铺铜声明",
+      "group": "G",
+      "ops": [
+        {
+          "op": "drop_record",
+          "file": "pcb",
+          "kind": "POURED",
+          "pred": {
+            "layerId": 1
+          }
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--gerber",
+        "{gerber}"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "must_rules": [
+          "POUR_RESULT_UNVERIFIED:WARN:INFERRED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 0,
+          "warnings": 1
+        },
+        "coverage_complete": true
+      },
+      "cmd": [
+        {
+          "name": "initial",
+          "argv": [
+            "check",
+            "{proj}",
+            "--rules",
+            "{rules}",
+            "--json",
+            "--compact",
+            "--gerber",
+            "{gerber}"
+          ],
+          "expect": {
+            "exit_code": 0,
+            "must_rules": [
+              "POUR_RESULT_UNVERIFIED:WARN:INFERRED"
+            ],
+            "stderr_not_contains": [
+              "Traceback (most recent call last)"
+            ],
+            "counts": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "coverage_complete": true
+          }
+        },
+        {
+          "name": "control",
+          "argv": [
+            "check",
+            "{proj}",
+            "--rules",
+            "{rules}",
+            "--json",
+            "--compact",
+            "--gerber",
+            "{gerber}",
+            "--strict"
+          ],
+          "expect": {
+            "exit_code": 1,
+            "must_rules": [
+              "POUR_RESULT_UNVERIFIED:WARN:INFERRED"
+            ],
+            "stderr_not_contains": [
+              "Traceback (most recent call last)"
+            ],
+            "counts": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "coverage_complete": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "H01",
+      "title": "C1 移远约 16 mm 并延长输入回路",
+      "group": "H",
+      "ops": [
+        {
+          "op": "move_pad",
+          "file": "pcb",
+          "ref": "C1",
+          "delta_mm": [
+            -9.5,
+            12.875
+          ]
+        },
+        {
+          "op": "add_line",
+          "file": "pcb",
+          "net": "VBUS_5V",
+          "layer": 1,
+          "width_mm": 0.5,
+          "points": [
+            [
+              8.5,
+              12
+            ],
+            [
+              8.5,
+              24.875
+            ]
+          ]
+        },
+        {
+          "op": "add_line",
+          "file": "pcb",
+          "net": "GND",
+          "layer": 1,
+          "width_mm": 0.25,
+          "points": [
+            [
+              8.5,
+              26.475
+            ],
+            [
+              10,
+              26
+            ]
+          ]
+        },
+        {
+          "op": "add_line",
+          "file": "pcb",
+          "net": "GND",
+          "layer": 2,
+          "width_mm": 0.25,
+          "points": [
+            [
+              10,
+              26
+            ],
+            [
+              19,
+              13.6
+            ]
+          ]
+        },
+        {
+          "op": "regen_gerber",
+          "file": "gerber"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "must_rules": [
+          "HOT_LOOP_AREA_LARGE:WARN:INFERRED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 0,
+          "warnings": 1
+        },
+        "evidence_contains": {
+          "HOT_LOOP_AREA_LARGE": {
+            "loop_id": "hl_u1_c1",
+            "limit_mm2": 4
+          }
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "H02",
+      "title": "VBUS 主干颈缩至 0.10 mm",
+      "group": "H",
+      "ops": [
+        {
+          "op": "resize_line",
+          "file": "pcb",
+          "pred": {
+            "netName": "VBUS_5V",
+            "startX": 393.70079,
+            "endX": 551.1811
+          },
+          "width_mm": 0.1
+        },
+        {
+          "op": "regen_gerber",
+          "file": "gerber"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "IPC2221_NECK_BOTTLENECK:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        },
+        "evidence_contains": {
+          "IPC2221_NECK_BOTTLENECK": {
+            "net": "VBUS_5V",
+            "width_mm": 0.1,
+            "current_a": 0.6
+          }
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "H03",
+      "title": "叠层厚度单位未知",
+      "group": "H",
+      "ops": [
+        {
+          "op": "yaml_patch",
+          "file": "rules",
+          "path": "stackup.unit",
+          "value": "unknown"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "must_rules": [
+          "STACKUP_UNIT_AMBIGUOUS:WARN:INFERRED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 0,
+          "warnings": 1
+        },
+        "coverage_complete": false
+      }
+    },
+    {
+      "id": "H04",
+      "title": "过孔镀铜厚度缺失",
+      "group": "H",
+      "ops": [
+        {
+          "op": "yaml_delete",
+          "file": "rules",
+          "path": "stackup.via_plating_mm"
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "must_rules": [
+          "VIA_PLATING_UNKNOWN:WARN:INFERRED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 0,
+          "warnings": 1
+        },
+        "coverage_complete": true
+      }
+    },
+    {
+      "id": "H05",
+      "title": "切断 VSYS 主干",
+      "group": "H",
+      "ops": [
+        {
+          "op": "drop_record",
+          "file": "pcb",
+          "kind": "LINE",
+          "pred": {
+            "netName": "VSYS",
+            "startX": 393.70079,
+            "endX": 1062.99213
+          }
+        }
+      ],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "must_rules": [
+          "POWER_PATH_DISCONNECTED:ERROR:CONFIRMED"
+        ],
+        "stderr_not_contains": [
+          "Traceback (most recent call last)"
+        ],
+        "counts": {
+          "errors": 1,
+          "warnings": 0
+        },
+        "evidence_contains": {
+          "POWER_PATH_DISCONNECTED": {
+            "load_refs": [
+              "U2"
+            ],
+            "net": "VSYS"
+          }
+        },
+        "coverage_complete": false
+      }
+    },
+    {
+      "id": "H06",
+      "title": "严格全覆盖基线对照",
+      "group": "H",
+      "ops": [],
+      "argv": [
+        "check",
+        "{proj}",
+        "--rules",
+        "{rules}",
+        "--json",
+        "--compact",
+        "--bom",
+        "{bom}",
+        "--cpl",
+        "{cpl}",
+        "--gerber",
+        "{gerber}",
+        "--strict",
+        "--require-coverage"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "exact_rules": [],
+        "counts": {
+          "errors": 0,
+          "warnings": 0
+        },
+        "status": "PASS",
+        "stderr_not_contains": [
+          "Traceback"
+        ],
+        "coverage_complete": true,
+        "forbid_rules": [
+          "AFE_CLAMP_MISSING",
+          "AFE_GUARD_RING_WRONG_NET",
+          "AFE_RC_STAGE_COUNT",
+          "AFE_TIA_FEEDBACK_MISSING",
+          "BOM_CCODE_MISMATCH",
+          "BOM_DNP_CONFLICT",
+          "BOM_DNP_LEAK",
+          "BOM_DNP_UNKNOWN",
+          "BOM_DUPLICATE_DESIGNATOR",
+          "BOM_ENCODING_FALLBACK",
+          "BOM_EXTRA_COMPONENT",
+          "BOM_FOOTPRINT_MISMATCH",
+          "BOM_MISSING_COMPONENT",
+          "BOM_QTY_MISMATCH",
+          "BOM_RANGE_REVERSED",
+          "BOM_SIDE_QTY_MISMATCH",
+          "CCODE_MISMATCH",
+          "CLEARANCE_VIOLATION",
+          "CONNECTOR_POWER_GND_SWAP",
+          "CONNECTOR_REVERSE_SHORT",
+          "CONNECTOR_VOLTAGE_CONFLICT",
+          "CPL_DNP_LEAK",
+          "CPL_DUPLICATE_DESIGNATOR",
+          "CPL_EXTRA_COMPONENT",
+          "CPL_FRAME_UNRESOLVED",
+          "CPL_LAYER_MISMATCH",
+          "CPL_MISSING_COMPONENT",
+          "CPL_ORIGIN_OFFSET",
+          "CPL_PIN1_DRIFT",
+          "CPL_POS_DRIFT",
+          "CPL_ROTATION_DRIFT",
+          "CREEPAGE_VIOLATION",
+          "DNP_MISMATCH",
+          "DRILL_VIA_MISMATCH",
+          "DUPLICATE_PCB_COMPONENT",
+          "EN_DEFAULT_STATE_UNSAFE",
+          "EN_FLOATING",
+          "FOOTPRINT_MISMATCH",
+          "GERBER_LVS_OPEN",
+          "GERBER_LVS_SHORT",
+          "HOT_LOOP_AREA_LARGE",
+          "INTERLOCK_BYPASSED",
+          "INTERLOCK_DYNAMIC_UNVERIFIED",
+          "IPC2221_NECK_BOTTLENECK",
+          "IR_DROP_EXCEEDED",
+          "ISO_BAND_INTRUSION",
+          "KELVIN_SENSE_ERROR",
+          "LED_OVERCURRENT",
+          "MISSING_CCODE",
+          "MULTI_PART_SPLIT",
+          "NETLIST_SCH_PCB_MISMATCH",
+          "PCB_ONLY_COMPONENT",
+          "POLARITY_REVERSED",
+          "POUR_RESULT_UNVERIFIED",
+          "POWER_ASSEMBLY_UNKNOWN",
+          "POWER_BATTERY_BACKFEED",
+          "POWER_DEPENDENCY_CYCLE",
+          "POWER_MUTEX_VIOLATION",
+          "POWER_PATH_DISCONNECTED",
+          "POWER_RAIL_GND_SHORT",
+          "POWER_SELECTION_MISSING",
+          "POWER_SOURCE_COLLISION",
+          "POWER_VREF_VDDA_SHORT",
+          "RETURN_PATH_SPLIT_CROSSING",
+          "SCH_ONLY_COMPONENT",
+          "SILK_EXPORT_ORIENTATION_MISMATCH",
+          "SILK_SOURCE_MIRROR_SUSPECT",
+          "STACKUP_UNIT_AMBIGUOUS",
+          "STENCIL_AREA_RATIO_LOW",
+          "THERMAL_HOTSPOT_EXCEEDED",
+          "VIA_CURRENT_OVERLOAD",
+          "VIA_PLATING_UNKNOWN"
+        ],
+        "must_rules": []
+      }
+    }
+  ]
+}
