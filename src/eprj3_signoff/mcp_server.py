@@ -129,7 +129,7 @@ def explain(rule_id, lang="zh"):
             rule_id in WARN and rule_id not in {"POWER_SELECTION_MISSING", "STENCIL_AREA_RATIO_LOW"}):
         confidence = "INFERRED"
     criteria = {
-        "IPC2221_NECK_BOTTLENECK": "I > capacity_a, I >= neck_min_current_a",
+        "IPC2221_NECK_BOTTLENECK": "I>capacity_a, I>=neck_min_current_a",
         "VIA_CURRENT_OVERLOAD": "current_a > limit_a",
         "IR_DROP_EXCEEDED": "max_drop_mv > limit_mv",
         "HOT_LOOP_AREA_LARGE": "area_mm2 > limit_mm2",
@@ -151,6 +151,11 @@ def estimate(text):
 
 
 def brief(value, width=64):
+    if isinstance(value, float):
+        # Round for display only. CLI evidence and calculations keep full precision.
+        return float(f"{value:.7g}")
+    if isinstance(value, tuple):
+        value = list(value)
     if isinstance(value, dict):
         return {k: brief(v, width) for k, v in value.items() if v is not None and v != []}
     if isinstance(value, list):
@@ -167,6 +172,18 @@ def fit(payload):
 
     if fits():
         return compact(payload)
+    # Prefer retaining all distinct faults over repeated follow-up directions.
+    if "items" in payload:
+        for item in payload["items"]:
+            item.pop("verify", None)
+            if "connections" in item.get("params", {}):
+                item.get("target", {}).pop("component_bbox_mm", None)
+        if fits():
+            return compact(payload)
+    if "issues" in payload:
+        payload.pop("hint", None)
+        if fits():
+            return compact(payload)
     counts = payload.get("counts", payload)
     counts["truncated"] = True
     for key in ("issues", "items", "skipped", "boards"):

@@ -185,6 +185,55 @@ class CompatEvaluateTests(unittest.TestCase):
         self.assertIsNone(record["recheck"])
         self.assertTrue(record["budget_ok"])
 
+    def test_non_json_numbers_duplicate_and_unpaired_surrogates(self):
+        text = json.dumps(make_answer())
+        for raw in ('{"defects": [],' + text[1:], *(
+            text.replace('"key": {}', '"key": {"x": ' + token + '}', 1)
+            for token in ("NaN", "Infinity", "1e999", r'"\ud800"')
+        )):
+            with self.subTest(raw=raw[:25]):
+                record = self.evaluate.evaluate(self._write_answer(raw), passing_meta())
+                self.assertEqual(record["failure_stage"], "parse")
+                self.assertFalse(record["overall_pass"])
+
+    def test_invalid_budget_counters_never_pass(self):
+        path = self._write_answer(make_answer())
+        for key, value in (("prompt_tokens", -1), ("completion_tokens", True),
+                           ("completion_tokens", 0.5), ("elapsed_ms", False),
+                           ("tool_calls", 0), ("tool_calls", True), ("tool_calls", -1),
+                           ("prompt_tokens", 2920), ("param_format_rate", True)):
+            with self.subTest(key=key, value=value):
+                result = self.evaluate.evaluate(path, passing_meta(**{key: value}))
+                self.assertFalse(result["overall_pass"])
+
+    def test_no_silent_extra_actions_or_defects(self):
+        for field, stage in (("defects", "attribution"), ("fix_actions", "fix_closure")):
+            payload = make_answer()
+            payload[field].append(payload[field][0].copy())
+            result = self.evaluate.evaluate(self._write_answer(payload), passing_meta())
+            self.assertEqual(result["failure_stage"], stage)
+            self.assertFalse(result["overall_pass"])
+
+    def test_reject_detours_and_mixed_geometry_but_allow_reverse(self):
+        payload = make_answer()
+        target = payload["fix_actions"][0]["target"]
+        for points in ([[18, 10], [24, 10], [22, 10]],
+                       [[18, 10], [21, 10], [19, 10], [22, 10]]):
+            target["points"] = points
+            result = self.evaluate.evaluate(self._write_answer(payload), passing_meta())
+            self.assertEqual(result["failure_stage"], "fix_closure")
+        target["points"] = [[22, 10], [18, 10]]
+        self.assertTrue(self.evaluate.evaluate(self._write_answer(payload), passing_meta())["overall_pass"])
+        target["from"] = [0, 0]
+        self.assertFalse(self.evaluate.evaluate(self._write_answer(payload), passing_meta())["fix_closure"])
+
+    def test_rejected_self_check_cannot_be_exported_as_a_vendor(self):
+        meta = self.tmp / "meta.json"
+        meta.write_text(json.dumps(passing_meta()), encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.evaluate.main(["--answer", str(self._write_answer(make_answer())),
+                                                 "--meta", str(meta), "--write-run"]), 2)
+
     def test_schema_rejects_unknown_field(self):
         answer = self._write_answer(make_answer(extra={"note": "extra field"}))
         record = self.evaluate.evaluate(str(answer), passing_meta())
@@ -267,7 +316,7 @@ class CompatSummarizeTests(unittest.TestCase):
         proc = self._cli("--runs-dir", str(self.runs), "--summary", str(self.summary))
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("| 厂商 | 模型 | 接口面 | 尝试次数 | tokens | 结果 | 重试原因 |", proc.stdout)
-        self.assertIn("| （待实测） | — | — | 0 | — | NOT_RUN | 尚无可用厂商 API 凭据/配额，正式实测未排期 |",
+        self.assertIn("| （待实测） | — | — | 0 | — | NOT_RUN | 暂未接通厂商接口，本地自检不计入厂商成绩 |",
                       proc.stdout)
 
         write = self._cli("--runs-dir", str(self.runs), "--summary", str(self.summary), "--write")
@@ -367,6 +416,23 @@ class CompatSummarizeTests(unittest.TestCase):
         self.assertIn("broken.json", proc.stderr)
         self.assertNotIn("Traceback", proc.stderr)
         self.assertFalse(self.summary.exists())
+
+    def test_provider_aliases_and_estimated_counts(self):
+        self._write_record("a.json", run_record("x", provider="Alpha", result="PASS", tokens=1500))
+        estimated = run_record("y", provider=" alpha ", result="FAIL", tokens=100)
+        estimated["tokens"]["estimated"] = True
+        self._write_record("b.json", estimated)
+        totals = self.summarize.aggregate(self.runs)["totals"]
+        self.assertEqual(totals["providers"], 1)
+        self.assertEqual(totals["avg_tokens"], 1500.0)
+        self._write_record("c.json", run_record("z", provider="fixture", result="PASS", tokens=100))
+        with self.assertRaises(ValueError):
+            self.summarize.aggregate(self.runs)
+
+    def test_conflicting_success_flags_are_not_counted(self):
+        self._write_record("conflict.json", run_record("x", provider="Alpha", result="PASS", overall=False))
+        with self.assertRaises(ValueError):
+            self.summarize.aggregate(self.runs)
 
 
 if __name__ == "__main__":

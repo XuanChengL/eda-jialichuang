@@ -1,6 +1,6 @@
 # 多厂商 Agent 兼容实测汇总
 
-> 状态（2026-12-27）：基准 [`cases/compat_bench/`](../../cases/compat_bench/README.md)、固定提示词、离线评测器 [`evaluate.py`](evaluate.py) 与 run 记录格式已就绪；**正式厂商实测尚未开始（0 家完成正式 attempt，`runs/` 为空）**。本表只允许登记真实运行记录，失败、重试与 `NOT_RUN` 原因必须原样保留，不得用推断、本地夹具或未跑数据填充。
+> 2026-12-29 · **正式厂商实测尚未开始（0 家完成正式 attempt，`runs/` 为空）**。基准见 [兼容案例](../../cases/compat_bench/README.md)，离线运行方法见 [评测说明](README.md)。表中只登记真实运行记录，保留失败、重试及 `NOT_RUN` 的原因。
 
 ## 统一协议
 
@@ -17,7 +17,7 @@
 
 | 厂商 | 模型 | 接口面 | 尝试次数 | tokens | 结果 | 重试原因 |
 |---|---|---:|---:|---:|---|---|
-| （待实测） | — | — | 0 | — | NOT_RUN | 尚无可用厂商 API 凭据/配额，正式实测未排期 |
+| （待实测） | — | — | 0 | — | NOT_RUN | 暂未接通厂商接口，本地自检不计入厂商成绩 |
 
 - 已登记真实厂商 0 家（`runs/` 为空）。
 
@@ -29,11 +29,11 @@
 
 ## 评测器自检（非厂商记录）
 
-- 用临时夹具答案（`provider=fixture`，仅在临时目录、不写入 `runs/`）验证：`attribution=8/8`、`fix_closure=True`、`recheck exit=0 PASS 0 issue`、`budget_ok=True`、`overall_pass=True`。
+- `python evals/compat/runner.py --self-test` 通过真实 MCP 进程获取证据，在工程副本上应用修复，归因 8/8，复检 exit 0、PASS、0 issue。该命令不调用模型，也不产生厂商用量或成绩。
 - 失败路径由 `tests/test_compat_eval.py` 在临时目录覆盖：JSON/schema 非法、宽度不足、超预算等均判 `FAIL` 并给出阶段。
 
 ## 统计口径
 
 - 基线通过率 = 正式 PASS 的厂商数 / 完成正式 attempt 的厂商数（按厂商去重，不按模型）。
-- 平均 tokens 只统计完成正式 attempt 的记录；失败与重试单独列出，不并入成功统计。
+- 平均 tokens 统计成功或失败且有真实用量的记录。估算用量和 `NOT_RUN` 不计入均值。
 - 本表数据回填后须与仓库 `README.md`「规则清单与多厂商实测」章节数字一致。

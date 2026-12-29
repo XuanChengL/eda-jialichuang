@@ -62,15 +62,24 @@ def boundaries(graph, rules, issues):
         x, y = zip(*(graph.xy[u] for u in nodes))
         gap = min(dist(graph.xy[u], graph.xy[v]) for u in nodes for v in graph.active)
         load_coords = [graph.xy[u] for u in nodes if u in graph.loads]
-        endpoints = [min((graph.xy[v] for v in graph.active), key=lambda q: dist(p, q))
-                     for p in load_coords]
+        nearest = [min(graph.active, key=lambda v: dist(p, graph.xy[v])) for p in load_coords]
+        endpoints = [graph.xy[v] for v in nearest]
+        # Report an existing width only for an unambiguous same-layer LINE end.
+        # This is context for the reviewer, not permission to bridge the gap.
+        extra = {}
+        if len(nearest) == 1 and {graph.nodes[u][0] for u in nodes} == {graph.nodes[nearest[0]][0]}:
+            widths = {2*c.shape.r for c, _ in graph.board.traces[net]
+                      if c.kind == "LINE" and c.layer == graph.nodes[nearest[0]][0]
+                      and min(dist(endpoints[0], p) for p in (c.shape.a, c.shape.b)) < 1e-5}
+            if len(widths) == 1:
+                extra["source_trace_width_mm"] = next(iter(widths))
         issues.append(finding("POWER_PATH_DISCONNECTED", "含负载的铜连通分量缺少电源",
                               "检查断线、热焊盘辐条与过孔落层，补齐供电铜路径", nets=[net], refs=refs,
                               locations=[dict(x_mm=p[0], y_mm=p[1]) for p in load_coords],
                               net=net, component_nodes=len(nodes), load_refs=refs,
                               load_coords_mm=load_coords, nearest_source_mm=endpoints,
                               component_bbox_mm=[min(x), min(y), max(x), max(y)],
-                              min_gap_to_source_mm=gap, layers=sorted({graph.nodes[u][0] for u in nodes})))
+                              min_gap_to_source_mm=gap, layers=sorted({graph.nodes[u][0] for u in nodes}), **extra))
     if missing:
         raise ValueError("POWER_PATH_DISCONNECTED")
 
@@ -192,6 +201,12 @@ def solve(graph, config, stack, temperature, issues):
                               inferred=graph.inferred, limit_mv=limit*1000, worst_location_mm=[x, y, k],
                               locations=[dict(x_mm=x, y_mm=y, layer=k)],
                               drop_pct=100*peak/graph.nominal if graph.nominal else None, **summary))
+    # coords_mm locates the over-current mesh edge. Edit the original LINE,
+    # never a grid-dependent fragment of it. Non-LINE edges keep their evidence.
+    if necks:
+        for c, src in graph.board.traces[net]:
+            if c.kind == "LINE" and src in necks:
+                necks[src].update(from_mm=c.shape.a, to_mm=c.shape.b)
     for neck in sorted(necks.values(), key=lambda r: -r["utilization"]):
         (ax, ay), (bx, by) = neck["coords_mm"]
         issues.append(finding("IPC2221_NECK_BOTTLENECK", "局部铜截面载流量不足",

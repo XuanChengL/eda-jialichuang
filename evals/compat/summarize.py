@@ -26,9 +26,9 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_RUNS = ROOT / "evals" / "compat" / "runs"
 DEFAULT_SUMMARY = ROOT / "evals" / "compat" / "SUMMARY.md"
 RUN_SCHEMA = "eprj3-signoff/compat-run@1"
-STATUS_DATE = "2026-12-27"
+STATUS_DATE = "2026-12-29"
 
-EMPTY_ROW = "| （待实测） | — | — | 0 | — | NOT_RUN | 尚无可用厂商 API 凭据/配额，正式实测未排期 |"
+EMPTY_ROW = "| （待实测） | — | — | 0 | — | NOT_RUN | 暂未接通厂商接口，本地自检不计入厂商成绩 |"
 TABLE_HEAD = (
     "| 厂商 | 模型 | 接口面 | 尝试次数 | tokens | 结果 | 重试原因 |\n"
     "|---|---|---:|---:|---:|---|---|"
@@ -37,7 +37,7 @@ STATUS_EMPTY = "**正式厂商实测尚未开始（0 家完成正式 attempt，`
 
 _TEMPLATE = """# 多厂商 Agent 兼容实测汇总
 
-> 状态（@@DATE@@）：基准 [`cases/compat_bench/`](../../cases/compat_bench/README.md)、固定提示词、离线评测器 [`evaluate.py`](evaluate.py) 与 run 记录格式已就绪；@@STATUS@@。本表只允许登记真实运行记录，失败、重试与 `NOT_RUN` 原因必须原样保留，不得用推断、本地夹具或未跑数据填充。
+> @@DATE@@ · @@STATUS@@。基准见 [兼容案例](../../cases/compat_bench/README.md)，离线运行方法见 [评测说明](README.md)。表中只登记真实运行记录，保留失败、重试及 `NOT_RUN` 的原因。
 
 ## 统一协议
 
@@ -64,27 +64,26 @@ _TEMPLATE = """# 多厂商 Agent 兼容实测汇总
 
 ## 评测器自检（非厂商记录）
 
-- 用临时夹具答案（`provider=fixture`，仅在临时目录、不写入 `runs/`）验证：`attribution=8/8`、`fix_closure=True`、`recheck exit=0 PASS 0 issue`、`budget_ok=True`、`overall_pass=True`。
+- `python evals/compat/runner.py --self-test` 通过真实 MCP 进程获取证据，在工程副本上应用修复，归因 8/8，复检 exit 0、PASS、0 issue。该命令不调用模型，也不产生厂商用量或成绩。
 - 失败路径由 `tests/test_compat_eval.py` 在临时目录覆盖：JSON/schema 非法、宽度不足、超预算等均判 `FAIL` 并给出阶段。
 
 ## 统计口径
 
 - 基线通过率 = 正式 PASS 的厂商数 / 完成正式 attempt 的厂商数（按厂商去重，不按模型）。
-- 平均 tokens 只统计完成正式 attempt 的记录；失败与重试单独列出，不并入成功统计。
+- 平均 tokens 统计成功或失败且有真实用量的记录。估算用量和 `NOT_RUN` 不计入均值。
 - 本表数据回填后须与仓库 `README.md`「规则清单与多厂商实测」章节数字一致。
 """
 
 
 def _token_total(record: dict) -> float | None:
     tokens = record.get("tokens")
-    if not isinstance(tokens, dict):
+    if not isinstance(tokens, dict) or tokens.get("estimated") is True:
         return None
     value = tokens.get("total")
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
+    if type(value) is int and 0 <= value < 2**63:
         return float(value)
     prompt, completion = tokens.get("prompt"), tokens.get("completion")
-    if (isinstance(prompt, (int, float)) and not isinstance(prompt, bool)
-            and isinstance(completion, (int, float)) and not isinstance(completion, bool)):
+    if all(type(n) is int and 0 <= n < 2**63 for n in (prompt, completion)):
         return float(prompt) + float(completion)
     return None
 
@@ -100,11 +99,11 @@ def _retry_reason(record: dict) -> str | None:
 def record_outcome(record: dict) -> str:
     """Classify one run record as PASS, FAIL or NOT_RUN (infrastructure only)."""
     result = str(record.get("result") or "").upper()
-    if record.get("overall_pass") is True or result == "PASS":
+    if record.get("overall_pass") is True and result == "PASS" and not record.get("failure_stage"):
         return "PASS"
     if result == "NOT_RUN":
         return "NOT_RUN"
-    if record.get("failure_stage") == "provider_error" and _token_total(record) is None:
+    if record.get("failure_stage") == "provider_error" and not record.get("turns") and _token_total(record) is None:
         return "NOT_RUN"
     return "FAIL"
 
@@ -126,6 +125,11 @@ def load_runs(runs_dir: str | Path) -> list[tuple[str, dict]]:
             raise ValueError(f"{path.name} 无法解析: {exc}") from exc
         if not isinstance(data, dict) or data.get("schema") != RUN_SCHEMA:
             raise ValueError(f"{path.name} 不是 {RUN_SCHEMA} 记录")
+        provider = data.get("provider")
+        if not isinstance(provider, str) or provider.strip().casefold() in ("", "local", "fixture", "mock", "unknown"):
+            raise ValueError(f"{path.name} 缺少真实厂商名称")
+        if (str(data.get("result")).upper() == "PASS") != (data.get("overall_pass") is True):
+            raise ValueError(f"{path.name} 两个结果字段不一致")
         records.append((path.name, data))
     return records
 
@@ -134,8 +138,11 @@ def aggregate(runs_dir: str | Path) -> dict:
     """Provider-deduplicated statistics for the records under runs_dir."""
     records = load_runs(runs_dir)
     grouped: dict[str, dict] = {}
+    names = {}
+    token_values = []
     for _filename, record in records:
-        provider = str(record.get("provider") or "unknown")
+        label = record["provider"].strip()
+        provider = names.setdefault(label.casefold(), label)
         entry = grouped.setdefault(provider, {
             "attempts": 0,
             "models": set(),
@@ -159,8 +166,9 @@ def aggregate(runs_dir: str | Path) -> dict:
         if reason:
             entry["retry_reasons"].add(reason)
         total = _token_total(record)
-        if total is not None:
+        if total is not None and outcome != "NOT_RUN":
             entry["token_values"].append(total)
+            token_values.append(total)
     providers = []
     for provider in sorted(grouped):
         entry = grouped[provider]
@@ -185,11 +193,6 @@ def aggregate(runs_dir: str | Path) -> dict:
             "tokens_count": len(values),
         })
     status_counts = collections.Counter(item["result"] for item in providers)
-    token_values = []
-    for _name, record in records:
-        total = _token_total(record)
-        if total is not None:
-            token_values.append(total)
     totals = {
         "providers": len(providers),
         "records": len(records),
@@ -203,6 +206,7 @@ def aggregate(runs_dir: str | Path) -> dict:
     return {
         "schema": "eprj3-signoff/compat-summary@1",
         "records": len(records),
+        "as_of": max([STATUS_DATE] + [str(row.get("created_utc") or "")[:10] for _, row in records]),
         "providers": providers,
         "totals": totals,
     }
@@ -269,7 +273,7 @@ def status_sentence(stats: dict) -> str:
 def render_summary(stats: dict) -> str:
     """Full deterministic SUMMARY.md text for the given aggregate stats."""
     text = _TEMPLATE
-    text = text.replace("@@DATE@@", STATUS_DATE)
+    text = text.replace("@@DATE@@", stats.get("as_of", STATUS_DATE))
     text = text.replace("@@STATUS@@", status_sentence(stats))
     text = text.replace("@@TABLE@@", render_table(stats))
     text = text.replace("@@TOTALS@@", render_totals(stats))

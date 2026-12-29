@@ -4,7 +4,7 @@
 
 面向嘉立创EDA专业版 `.eprj3` 文件夹工程的离线签核工具。打样前可用它核对原理图、PCB、采购表和贴装坐标表，检查引脚网络与供电选通冲突。参赛赛道为 **工具生态赛道**。
 
-> 已实现 M1-A、M1-B、M2-A1 双源网表互校、M2-A2 供电检查与分级推导、M2-A3 接插件/极性/LED/EN/AFE 与三值安全联锁。M2-B1 已支持生产包几何核验。M2-B2 已支持按规则求解电热与回流。M3 已提供 fix-plan、六件套交付（离线 HTML/SOP/C99 引脚头）与 MCP/Skill 接入；M4 四公开案例、兼容基准与硬件 CI 正在施工。详见 [目标验收表](docs/目标验收表.md)。
+> 已实现 M1–M4 全链路：只读工程解析与四表对账、双源网表互校、防烧板电路规则与三值安全联锁、Gerber/Excellon 实铜反向 LVS 与绕槽爬电、板级 2D 近似电热与回流求解、`fix-plan` 与六件套交付（离线 HTML/SOP/C99 引脚头）、纯标准库 stdio MCP/Skill 接入、四个公开案例 + 兼容基准一键复跑（覆盖 69/69 冻结规则）与 GitHub Actions 四矩阵 CI。详见 [目标验收表](docs/目标验收表.md)。
 
 ## 要解决的问题
 
@@ -27,7 +27,7 @@
 | M2-B1 已实现 | Gerber 与 Excellon 实铜反向 LVS、过孔互校、隔离带、绕槽爬电、钢网与底层丝印检查 |
 | M2-B2 已实现 | 2D 有限体积 IR-Drop/热点温升与跨分割回流（非 3D FEM/CFD） |
 | M3 已实现 | `fix-plan`、离线手焊定位 HTML、分级上电 SOP、MCU 引脚 C99 头文件、六件套交付、纯标准库 MCP 服务和 Agent Skill |
-| M4 案例已入库 | 四个公开案例（48+12+18 变体 + 58 条畸形输入夹具）与 compat 兼容基准、确定性物化、`scripts/run_cases.py` 一键复跑；`--case all` 覆盖 69/69 规则 PASS；正式多厂商实测 0 家（待 API 凭据） |
+| M4 已完成 | 四个公开案例（48+12+18 变体 + 58 条畸形输入夹具）与 compat 兼容基准、10/10 源工程通过 `lceda-pro 4.1.128 format validate` 零错误零警告、`scripts/run_cases.py --case all` 覆盖 69/69 规则 PASS、GitHub Actions 四矩阵全绿；正式多厂商实测 0 家（待接通外部模型接口） |
 
 ## 安装
 
@@ -283,12 +283,12 @@ eprj3-signoff mcp --root .
 - `deliver` 可加 `--rules rules.json --gerber production.zip --title "签核复核" --mcu U1`。自动选择非 DNP 的多引脚 IC，也可显式指定位号。头文件只表示封装物理引脚，未推断 GPIO 功能。无候选时生成空壳并记 NO_MCU。引脚网络冲突时跳过该脚并标记覆盖缺口。
 - 双击 `signoff_report.html` 查看总览、压降/电位/电流密度/温升、制造叠图、双面手焊定位和上电阶段。大板铜轮廓使用浏览器内置 DecompressionStream 解压，不支持时显示包围框并提示。焊接进度保存在本机浏览器，存储不可用时只保留本次进度。另有 `power_up_sop.md`、`board_pins.h`、`report.json`、`physics.json` 和 `manifest.json`。完整报告保留全部问题，清单记录其余五件的 SHA-256，命令 JSON 包含六件哈希。需要复现哈希时设置相同的 SOURCE_DATE_EPOCH 秒数以固定时间并省去运行耗时值。
 - 退出 1 或要求覆盖时退出 4 仍生成诊断包，禁止据此放行。退出 2/3 时没有新交付。先核实 S0，缺失规格须人工确认，动态项须实板复测。
-- 在 MCP 客户端选择 stdio，命令填 `eprj3-signoff`，参数为 `["mcp","--root","<工程和输出的共同父目录>"]`。默认换行 JSON，兼容 Content-Length。所有路径限制在根目录内。按 [Agent Skill](skills/eprj3-signoff/SKILL.md) 依次使用 inspect_project、check_board、generate_fix_plan、explain_rule，人工修改并复检后用 deliver_bundle 生成交付。除 inspect_project 和 explain_rule 外需提供规则文件。工具文本的保守估算上限为 1100，遇到 truncated 请查完整报告。正式实体案例与多厂商实测仍待完成。
+- 在 MCP 客户端选择 stdio，命令填 `eprj3-signoff`，参数为 `["mcp","--root","<工程和输出的共同父目录>"]`。默认换行 JSON，兼容 Content-Length。所有路径限制在根目录内。按 [Agent Skill](skills/eprj3-signoff/SKILL.md) 依次使用 inspect_project、check_board、generate_fix_plan、explain_rule，人工修改并复检后用 deliver_bundle 生成交付。除 inspect_project 和 explain_rule 外需提供规则文件。工具文本的保守估算上限为 1100，遇到 truncated 请查完整报告。可通过 `python evals/compat/runner.py --self-test` 做离线 MCP 闭环自检（不计入厂商成绩）；正式多厂商实测仍待接通外部模型接口。
 
 ## 规则清单与多厂商实测
 
 - 全部 **69 条**冻结 `rule_id`（另有 3 条审计 WARN）的级别、默认置信度、简述与来源模块见 [docs/RULES.md](docs/RULES.md)；`scripts/check_readme.py` 会核对文档、源码与守门常量三者一致。
-- 多厂商 Agent 兼容实测（统一协议：最多 3 次工具调用、`< 3200` tokens、`temperature=0`）的原始记录、失败与 `NOT_RUN` 原因见 [多厂商实测汇总](evals/compat/SUMMARY.md)。当前基准（`cases/compat_bench/`）、固定提示词与离线评测器 [`evals/compat/evaluate.py`](evals/compat/evaluate.py) 已入库，**正式厂商实测 0 家（待可用 API 凭据）**，不会用未跑数据或本地夹具冒充真实记录。
+- 多厂商 Agent 兼容实测（统一协议：最多 3 次工具调用、`< 3200` tokens、`temperature=0`）的原始记录、失败与 `NOT_RUN` 原因见 [多厂商实测汇总](evals/compat/SUMMARY.md)。当前基准（`cases/compat_bench/`）、固定提示词、离线评测器 [`evals/compat/evaluate.py`](evals/compat/evaluate.py) 与离线 MCP 自检运行器 [`evals/compat/runner.py`](evals/compat/runner.py) 均已入库，**正式厂商实测 0 家（待接通外部模型接口）**，不会用未跑数据或本地自检冒充真实厂商记录。
 
 ## 测试
 

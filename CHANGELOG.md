@@ -2,9 +2,15 @@
 
 记录 `eprj3-signoff` 自赛期立项以来的主要里程碑与可复现验证状态。全部核心功能基于 Python ≥3.10 纯标准库实现，不依赖第三方运行时包。
 
-## 未发布（`main` 当前进度，2026-12-27）
+## 未发布（`main` 当前进度，2026-12-29）
 
-### M4 公开测试案例、兼容基准与合规守门
+### M5 前期打磨：10/10 原生格式严格校验、本地 MCP 闭环自检与 CI 全绿
+- **10/10 公开源工程严格格式兼容**：补全 `cases/case1_555_typec_lamp` 与 `cases/compat_bench` 6 个 `.esch2`/`.epcb2` 源文件的编辑器必填字段，并将圆焊盘统一为等宽高 `ELLIPSE`，使全部 10/10 公开源工程通过 `lceda-pro 4.1.128 format validate` 与独立格式脚本双重校验（0 ERROR / 0 WARN），80 项故障变体检出率保持 100%。
+- **可编辑几何证据与离线 MCP 自检**：增强 `physics/ir_drop.py`、`fix_plan.py` 与 `mcp_server.py`，在保留热点坐标的同时输出整条受限走线原始端点与源侧铜宽/层号，保证单次 MCP 证据严格位于 1,100 估算 token 上限内；新增 `evals/compat/runner.py`（真实 stdio MCP 本地闭环自检 `--self-test` 及可选 `--stdio` 外部适配器，禁止写入 `runs/`）与严格评测回归测试（全量单测增至 307 项）。
+- **GitHub Actions 四矩阵 CI 与 Windows 路径兼容**（`cc6e113`、`67c5614`）：部署 Ubuntu / Windows × Python 3.10 / 3.12 自动化测试、全案例复跑与文档合规工作流；修复 Windows 8.3 短路径临时目录别名被误判越界的问题，CI 四矩阵全绿。
+- 更新 `docs/盲跑复现记录.md` 与 `docs/目标验收表.md`（v0.8）。
+
+### M4 公开测试案例、兼容基准与合规守门（`a5450bd`、`5053d87`）
 - 新增 4 个赛期新建公开测试案例与 1 个多厂商兼容基准（共覆盖全部 69 条冻结 `rule_id` + 3 条审计 WARN）：
   - `cases/case1_555_typec_lamp`：50×35 mm 2 层板，good 对账/检查 0 ERROR / 0 WARN，48/48 故障注入变体通过，离线 HTML 88.8 KB，`gcc -std=c99` 零警告。
   - `cases/case2_afe_tia_2layer`：40×30 mm 2 层高阻前端板，good 0 ERROR / 0 WARN，12/12 变体通过，离线 HTML 72.0 KB，`gcc -std=c99` 零警告。
@@ -41,6 +47,5 @@
 - 实现纯标准库 CSV/TSV/XLSX 读取、BOM/DNP/CPL 四表逐位号对账与顶底面 1 脚旋转几何验证。
 
 ## 当前已知限制
-- `evals/compat/runs/` 尚无正式外部厂商实测记录，A6（多厂商平台实测）维持进行中。
-- `cases/case1_555_typec_lamp` 与 `cases/compat_bench` 为轻量合成夹具，尚含客户端严格 `format validate` 的可选 UI 字段缺失提示；`case2` 与 `case3` 已通过 `lceda-pro 4.1.128 format validate`（0 ERROR / 0 WARN），详见 `docs/盲跑复现记录.md`。
+- `evals/compat/runs/` 尚无正式外部厂商实测记录，A6（多厂商平台实测）维持进行中；`evals/compat/runner.py --self-test` 仅作离线接口自检，不计入厂商成绩。
 - Case 3 因包含硬件联锁且未做实板示波器动态验证，good 基线如实保留 1 条 `INTERLOCK_DYNAMIC_UNVERIFIED` WARN。

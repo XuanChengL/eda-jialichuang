@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import argparse
-import copy
 import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -20,15 +20,52 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT), str(ROOT / "src")]
 _prev = sys.dont_write_bytecode
 try:
     sys.dont_write_bytecode = True
-    from cases._lib import casegen, ziputil
+    from cases._lib import casegen
 finally:
     sys.dont_write_bytecode = _prev
 
 BENCH = ROOT / "cases" / "compat_bench"
-MIL = 39.37007874015748
 BUDGET_TOKENS = 3200
 MAX_TOOLS = 3
 TIMEOUT_MS = 180_000
+RUNS = ROOT / "evals" / "compat" / "runs"
+
+
+def strict_json(text):
+    """Reject silently overwritten fields and non-interoperable JSON values."""
+    def pairs(items):
+        obj = {}
+        for key, value in items:
+            if key in obj:
+                raise ValueError("JSON 字段重复")
+            obj[key] = value
+        return obj
+
+    def number(value):
+        result = float(value)
+        if not math.isfinite(result):
+            raise ValueError("数值超出有限范围")
+        return result
+
+    value = json.loads(text, object_pairs_hook=pairs, parse_constant=number, parse_float=number)
+    json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    return value
+
+
+def input_digest(directory=BENCH):
+    """Hash only the inputs made available to the host, including their paths."""
+    directory = Path(directory)
+    files = [p for p in (directory / "faulted").rglob("*") if p.is_file()]
+    files.append(directory / "rules" / "compat.yaml")
+    digest = hashlib.sha256()
+    for path in sorted(files, key=lambda p: p.relative_to(directory).as_posix()):
+        digest.update(path.relative_to(directory).as_posix().encode("utf-8") + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def finite(value):
+    return type(value) in (int, float) and -sys.float_info.max <= value <= sys.float_info.max
 
 
 # ----------------------------- minimal JSON Schema -----------------------------
@@ -44,7 +81,7 @@ def validate(value, schema, path="$"):
             elif t == "array" and isinstance(value, list): ok = True
             elif t == "string" and isinstance(value, str): ok = True
             elif t == "integer" and isinstance(value, int) and not isinstance(value, bool): ok = True
-            elif t == "number" and isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value): ok = True
+            elif t == "number" and finite(value): ok = True
             elif t == "boolean" and isinstance(value, bool): ok = True
             elif t == "null" and value is None: ok = True
         if not ok:
@@ -88,8 +125,8 @@ def validate(value, schema, path="$"):
 
 def load_json(path, label):
     try:
-        obj = json.loads(Path(path).read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError) as exc:
+        obj = strict_json(Path(path).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, RecursionError) as exc:
         raise ValueError(f"{label} 无法解析: {exc}") from exc
     return obj
 
@@ -120,6 +157,8 @@ def check_action(action, defect_rule):
             return False, None, "F1 需 add_trace V5 layer 1"
         if width < 0.30 - 1e-6:
             return False, None, f"F1 宽度 {width} < 0.30"
+        if "points" in target and ("from" in target or "to" in target):
+            return False, None, "F1 不能同时给出 points 和 from/to"
         pts = target.get("points") or ([target.get("from"), target.get("to")] if target.get("from") and target.get("to") else None)
         if not isinstance(pts, list) or len(pts) < 2:
             return False, None, "F1 缺少 points"
@@ -128,8 +167,8 @@ def check_action(action, defect_rule):
             return False, None, "F1 端点须为 (18,10) 与 (22,10)"
         if any(abs(y - 10.0) > 1e-6 for _, y in pts):
             return False, None, "F1 需沿 y=10 直线"
-        xs = sorted(x for x, _ in pts)
-        if any(b <= a for a, b in zip(xs, xs[1:])):
+        xs = [x for x, _ in pts]
+        if any((b - a) * (xs[-1] - xs[0]) <= 0 for a, b in zip(xs, xs[1:])):
             return False, None, "F1 点序列需单调且不重复"
         op = {"op": "add_trace", "file": "pcb", "net": "V5", "layer": 1, "points": pts, "width_mm": width}
         return True, op, "ok"
@@ -139,6 +178,8 @@ def check_action(action, defect_rule):
         if width < 0.2208 - 1e-4:
             return False, None, f"F2 宽度 {width} < 0.2208"
         frm, to = target.get("from"), target.get("to")
+        if "points" in target:
+            return False, None, "F2 仅接受 from/to"
         if not (isinstance(frm, list) and isinstance(to, list)):
             return False, None, "F2 缺少 from/to"
         frm, to = norm_point(frm), norm_point(to)
@@ -156,8 +197,8 @@ def canonical_resize(root, op):
 
     def same(body, a, b):
         p = [[body["startX"] * 0.0254, body["startY"] * 0.0254], [body["endX"] * 0.0254, body["endY"] * 0.0254]]
-        return any(near(p[0], a, 1e-3) and near(p[1], b, 1e-3) or near(p[0], b, 1e-3) and near(p[1], a, 1e-3)
-                   for _ in [0])
+        return (near(p[0], a, 1e-3) and near(p[1], b, 1e-3)
+                or near(p[0], b, 1e-3) and near(p[1], a, 1e-3))
     pcb = next(Path(root).rglob("*.epcb2"))
     matches = [rec.body for rec in iter_records(pcb)
                if rec.type == "LINE" and rec.body and rec.body.get("netName") == "V33"
@@ -187,21 +228,18 @@ def closure(spec, answer_actions):
     """Apply whitelisted model actions to a temp copy and recheck."""
     defects = [d["rule_id"] for d in spec["defects"]]
     chosen, errors = {}, []
+    if len(answer_actions) != len(defects):
+        return dict(fix_closure=False, fix_errors=["每个缺陷只接受一个修复动作"], recheck=None)
     for rule in defects:
         candidates = [a for a in answer_actions if isinstance(a, dict) and a.get("defect_rule_id") == rule]
-        if not candidates:
-            errors.append(f"缺少针对 {rule} 的修复动作")
+        if len(candidates) != 1:
+            errors.append(f"{rule} 应有且仅有一个修复动作")
             continue
-        ok = False
-        for a in candidates:
-            good, op, why = check_action(a, rule)
-            if good:
-                chosen[rule] = op
-                ok = True
-                break
+        good, op, why = check_action(candidates[0], rule)
+        if good:
+            chosen[rule] = op
+        else:
             errors.append(f"{rule}: {why}")
-        if not ok:
-            errors.append(f"{rule}: 无合法动作")
     if len(chosen) != len(defects):
         return dict(fix_closure=False, fix_errors=errors, recheck=None)
     with tempfile.TemporaryDirectory(prefix="eprj3-compat-eval-") as td:
@@ -253,7 +291,7 @@ def attribution(spec, answer_defects):
 def evaluate(answer_path, meta):
     spec = load_json(BENCH / "expected" / "faulted.json", "faulted.json")
     schema = load_json(BENCH / "expected" / "fix_actions.schema.json", "fix_actions.schema.json")
-    raw = Path(answer_path).read_text(encoding="utf-8-sig", errors="replace")
+    raw = Path(answer_path).read_bytes().decode("utf-8-sig")
     record = {
         "schema": "eprj3-signoff/compat-run@1",
         "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -264,17 +302,17 @@ def evaluate(answer_path, meta):
                                           "retry_reason")},
         "answer_sha256": hashlib.sha256(raw.encode("utf-8", "replace")).hexdigest(),
         "prompt_sha256": hashlib.sha256((ROOT / "evals/compat/prompts/benchmark_prompt.md").read_bytes()).hexdigest(),
-        "case_commit": spec.get("case_commit"),
+        "case_commit": meta.get("case_commit"),
+        "input_sha256": input_digest(),
     }
     answer, json_valid, json_error = None, False, None
     try:
-        answer = json.loads(raw)
+        answer = strict_json(raw)
         if not isinstance(answer, dict):
             raise ValueError("顶层必须是 JSON 对象")
         json_valid = True
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         json_error = str(exc)
-    detail = {}
     if json_valid:
         schema_errors = validate(answer, schema)
         if schema_errors:
@@ -292,14 +330,16 @@ def evaluate(answer_path, meta):
     meta_rate = meta.get("param_format_rate")
     tool_calls = meta.get("tool_calls")
     ptok, ctok = meta.get("prompt_tokens"), meta.get("completion_tokens")
-    tokens = (ptok + ctok) if isinstance(ptok, (int, float)) and isinstance(ctok, (int, float)) else None
+    tokens = ptok + ctok if all(type(n) is int and n >= 0 for n in (ptok, ctok)) else None
     elapsed = meta.get("elapsed_ms")
-    budget_ok = bool(tokens is not None and tokens < BUDGET_TOKENS
-                     and isinstance(tool_calls, int) and tool_calls <= MAX_TOOLS
-                     and isinstance(elapsed, (int, float)) and 0 <= elapsed <= TIMEOUT_MS)
-    tool_disc_ok = meta_tool is True
-    param_ok = isinstance(meta_rate, (int, float)) and math.isclose(meta_rate, 1.0)
-    overall = bool(json_valid and tool_disc_ok and param_ok and correct == total and clos["fix_closure"] and budget_ok)
+    has_calls = type(tool_calls) is int and tool_calls > 0
+    budget_ok = bool(tokens is not None and 0 < tokens < BUDGET_TOKENS
+                     and has_calls and tool_calls <= MAX_TOOLS
+                     and finite(elapsed) and 0 <= elapsed <= TIMEOUT_MS)
+    tool_disc_ok = meta_tool is True and has_calls
+    param_ok = finite(meta_rate) and meta_rate == 1.0
+    exact = correct == total and len(answer_defects) == len(spec["defects"])
+    overall = bool(json_valid and tool_disc_ok and param_ok and exact and clos["fix_closure"] and budget_ok)
     stage = None
     if not overall:
         if meta.get("retry_reason") and tokens is None:
@@ -312,7 +352,7 @@ def evaluate(answer_path, meta):
             stage = "params"
         elif not json_valid:
             stage = "parse"
-        elif correct != total:
+        elif not exact:
             stage = "attribution"
         elif not clos["fix_closure"]:
             stage = "fix_closure"
@@ -323,10 +363,10 @@ def evaluate(answer_path, meta):
         tool_calls=tool_calls, elapsed_ms=elapsed,
         json_valid=json_valid, json_error=json_error,
         tool_discovery=tool_disc_ok, param_format_rate=meta_rate,
-        attribution_accuracy=acc, attribution_correct=correct, attribution_total=total, attribution_details=attr_details,
+        attribution_accuracy=acc, attribution_exact=exact, attribution_correct=correct, attribution_total=total, attribution_details=attr_details,
         fix_closure=clos["fix_closure"], fix_errors=clos["fix_errors"], recheck=clos["recheck"],
         budget_ok=budget_ok, overall_pass=overall, result="PASS" if overall else "FAIL", failure_stage=stage,
-        raw_answer=raw[:20000],
+        raw_answer=raw,
     ))
     return record
 
@@ -338,11 +378,21 @@ def main(argv=None):
     ap.add_argument("--write-run", action="store_true")
     ap.add_argument("--out", help="显式指定 run 记录输出路径")
     args = ap.parse_args(argv)
-    meta = load_json(args.meta, "meta") if args.meta else {}
-    if not isinstance(meta, dict):
-        print("meta 必须是 JSON 对象", file=sys.stderr)
-        return 2
     try:
+        meta = load_json(args.meta, "meta") if args.meta else {}
+        if not isinstance(meta, dict):
+            raise ValueError("meta 必须是 JSON 对象")
+        if args.out and (args.write_run or Path(args.out).resolve().is_relative_to(RUNS.resolve())):
+            raise ValueError("本地 --out 不能写入 runs/ 或与 --write-run 同用")
+        if args.write_run:
+            for key in ("provider", "model", "tool_surface"):
+                val = meta.get(key)
+                if not isinstance(val, str) or val.strip().casefold() in ("", "fixture", "local", "mock", "unknown"):
+                    raise ValueError(f"正式存档需要真实的 {key}")
+            if meta["tool_surface"] not in ("mcp", "cli", "skill"):
+                raise ValueError("未知的工具接口")
+            if not meta.get("provider_response_id") and not meta.get("retry_reason"):
+                raise ValueError("缺少实际响应 ID 或基础设施故障说明")
         record = evaluate(args.answer, meta)
     except (OSError, ValueError) as exc:
         print(f"评测失败: {exc}", file=sys.stderr)
@@ -352,12 +402,12 @@ def main(argv=None):
         if args.out:
             target = Path(args.out)
         else:
-            provider = str(meta.get("provider") or "unknown").replace("/", "_")
-            model = str(meta.get("model") or "unknown").replace("/", "_")
-            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-            target = ROOT / "evals/compat/runs" / f"{provider}-{model}-{stamp}.json"
+            provider, model = (re.sub(r"[^\w-]", "_", meta[k])[:64] for k in ("provider", "model"))
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+            target = RUNS / f"{provider}-{model}-{stamp}.json"
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
+        with target.open("x" if args.write_run else "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(text)
         try:
             shown = target.resolve().relative_to(ROOT)
         except ValueError:

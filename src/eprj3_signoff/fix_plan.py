@@ -95,8 +95,8 @@ RULES = {rule: (module, zh, en.replace("_", " "), hint)
 ACTIONS = {
     "STACKUP_UNIT_AMBIGUOUS": ("edit_rules", "reason"),
     "VIA_PLATING_UNKNOWN": ("declare_process", "assumed_mm via_count"),
-    "POWER_PATH_DISCONNECTED": ("add_copper", "min_gap_to_source_mm load_refs"),
-    "IPC2221_NECK_BOTTLENECK": ("widen_trace", "width_mm required_width_mm current_a capacity_a coords_mm"),
+    "POWER_PATH_DISCONNECTED": ("add_copper", "min_gap_to_source_mm load_refs nearest_source_mm layers source_trace_width_mm"),
+    "IPC2221_NECK_BOTTLENECK": ("widen_trace", "width_mm required_width_mm current_a capacity_a coords_mm from_mm to_mm"),
     "IR_DROP_EXCEEDED": ("widen_or_add_parallel_path", "max_drop_mv limit_mv worst_location_mm"),
     "VIA_CURRENT_OVERLOAD": ("add_parallel_via_or_enlarge_drill", "hole_mm current_a limit_a plating_source"),
     "THERMAL_HOTSPOT_EXCEEDED": ("spread_heat", "max_delta_t_c worst_xy_mm"),
@@ -169,7 +169,7 @@ def action(row, e):
     elif kind == "declare_process":
         params.update(field="stackup.via_plating_mm")
     elif kind == "add_copper":
-        target.update(pick(e, "load_refs min_gap_to_source_mm component_bbox_mm layers"))
+        target.update(pick(e, "load_refs min_gap_to_source_mm component_bbox_mm layers source_trace_width_mm"))
         if e.get("nearest_source_mm"):
             params["connections"] = [dict(from_mm=a, to_mm=b) for a, b in
                                      zip(e["load_coords_mm"], e["nearest_source_mm"])]

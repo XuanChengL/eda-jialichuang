@@ -5,7 +5,9 @@
 ## 目录
 
 - `prompts/benchmark_prompt.md`：固定任务提示词（含最终 JSON 结构）。
-- `evaluate.py`：纯标准库评测器：严格 JSON 解析 → `expected/fix_actions.schema.json` 校验 → 白名单动作应用到 `faulted/` 临时副本 → 复跑 `check --json --compact` → 计算 `evals/compat/run@1` 记录。
+- `evaluate.py`：纯标准库评测器：严格 JSON 解析 → `expected/fix_actions.schema.json` 校验 → 白名单动作应用到 `faulted/` 临时副本 → 复跑 `check --json --compact` → 计算 `eprj3-signoff/compat-run@1` 记录。
+- `runner.py`：离线 MCP 闭环自检（`--self-test`，通过真实 stdio MCP 验证发现、调用、8/8 归因与复检 0 issue，不写入 `runs/`、不计入厂商成绩）与可选 `--stdio` 外部适配器入口。
+- `summarize.py`：确定性按厂商去重生成/校验 `SUMMARY.md`（`--write` / `--check`）。
 - `runs/`：仅存真实 attempt（模型原文、usage、工具轨迹、评测结果）；当前为空。
 - `SUMMARY.md`：按厂商去重的汇总表（当前 0 家正式 attempt）。
 
