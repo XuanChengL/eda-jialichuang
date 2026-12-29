@@ -1,0 +1,121 @@
+name: ci
+on:
+  push: {branches: [main]}
+  pull_request:
+  workflow_dispatch:
+concurrency: {group: "ci-${{ github.ref }}", cancel-in-progress: true}
+permissions: {contents: read}
+env: {PYTHONUTF8: "1", PYTHONPATH: "src", PIP_DISABLE_PIP_VERSION_CHECK: "1"}
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, py${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.12"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "${{ matrix.python }}"}
+      - name: Windows GCC（案例验收前准备）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command gcc -ErrorAction SilentlyContinue)) {
+            choco install mingw --no-progress -y
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            "C:\ProgramData\chocolatey\bin" >> $env:GITHUB_PATH
+            "C:\Program Files\mingw64\bin" >> $env:GITHUB_PATH
+          }
+      - name: 语法编译（全量 .py）
+        run: python -m compileall -q src scripts cases tests
+      - name: 单元测试（unittest）
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: 案例一键复跑（含 deliver + 时延门禁）
+        run: python scripts/run_cases.py --json out/cases/summary.json --md out/cases/summary.md
+      - id: elapsed_gate
+        name: 结果与时延门禁（全量 5 案例 < 90 s）
+        shell: bash
+        run: python -c "import json,sys; d=json.load(open('out/cases/summary.json',encoding='utf-8')); print('result=',d['result'],'readonly_ok=',d['readonly_ok'],'total_elapsed_ms=',d['total_elapsed_ms']); sys.exit(0 if d['result']=='PASS' and d.get('readonly_ok') and d['total_elapsed_ms'] < 90000 else 1)"
+      - name: gcc C99 头文件门禁（Linux）
+        if: runner.os == 'Linux'
+        run: |
+          gcc -std=c99 -Wall -Wextra -pedantic -Werror -fsyntax-only out/cases/case3_mcu_iso_4layer/deliver/board_pins.h
+          printf '#include "board_pins.h"\nint main(void){return 0;}\n' > out/pins_tu.c
+          gcc -std=c99 -Wall -Wextra -pedantic -Werror -I out/cases/case3_mcu_iso_4layer/deliver -fsyntax-only out/pins_tu.c
+          gcc -std=c99 -Wall -Wextra -pedantic -Werror -fsyntax-only out/cases/case1_555_typec_lamp/deliver/board_pins.h
+          gcc -std=c99 -Wall -Wextra -pedantic -Werror -fsyntax-only out/cases/case2_afe_tia_2layer/deliver/board_pins.h
+      - name: gcc C99 头文件门禁（Windows）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          gcc --version
+          gcc -std=c99 -Wall -Wextra -pedantic -Werror -fsyntax-only out/cases/case3_mcu_iso_4layer/deliver/board_pins.h
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          '#include "board_pins.h"' + "`n" + 'int main(void){return 0;}' | Set-Content -Encoding ascii out/pins_tu.c
+          gcc -std=c99 -Wall -Wextra -pedantic -Werror -I out/cases/case3_mcu_iso_4layer/deliver -fsyntax-only out/pins_tu.c
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          gcc -std=c99 -Wall -Wextra -pedantic -Werror -fsyntax-only out/cases/case1_555_typec_lamp/deliver/board_pins.h
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          gcc -std=c99 -Wall -Wextra -pedantic -Werror -fsyntax-only out/cases/case2_afe_tia_2layer/deliver/board_pins.h
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: 合规守门（README/零依赖/3.10 AST/规则一致性/泄漏扫描）
+        run: python scripts/check_readme.py --all-md --json
+      - name: 合成 Gerber 漂移检查
+        run: python scripts/gen_gerber.py --check
+      - name: 多厂商汇总一致性检查
+        run: python evals/compat/summarize.py --check
+      - name: 只读性复检（cases/ 无脏改）
+        shell: bash
+        run: |
+          git diff --exit-code -- cases/ || (echo "cases/ 被运行期修改" && exit 1)
+          test -z "$(git ls-files --others --exclude-standard cases/)" || (echo "cases/ 出现未跟踪新文件" && exit 1)
+      - name: 上传报告与交付物
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cases-${{ matrix.os }}-py${{ matrix.python }}
+          path: |
+            out/cases/summary.json
+            out/cases/summary.md
+            out/cases/case3_mcu_iso_4layer/deliver/
+          retention-days: 14
+
+  docs-gate:
+    name: docs-gate (py3.10)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.10"}
+      - run: python scripts/check_readme.py --all-md
+      - run: python evals/compat/summarize.py --check
+      # README 内嵌命令实测：--help 比对 README 中出现的子命令集合
+      - run: python -c "import subprocess,sys; r=subprocess.run([sys.executable,'-m','eprj3_signoff.cli','--help'],capture_output=True,text=True,env={'PYTHONPATH':'src'}); sys.exit(0 if all(k in r.stdout for k in ('inspect','reconcile','check','fix-plan','deliver','mcp')) else 1)"
+
+  client-validate:
+    name: 客户端 lceda-pro 格式校验（可选 workflow_dispatch）
+    continue-on-error: true
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: 检测 lceda-pro（无则跳过并标注）
+        shell: pwsh
+        run: |
+          if (Get-Command lceda-pro -ErrorAction SilentlyContinue) {
+            Get-ChildItem cases -Recurse -Include *.esch2,*.epcb2 | ForEach-Object {
+              lceda-pro format validate --file $_.FullName --fail-on-problem
+              if ($LASTEXITCODE -ne 0) { exit 1 }
+            }
+          } else {
+            Write-Host "::notice title=lceda-pro::未安装客户端，跳过在线 format validate"
+          }
