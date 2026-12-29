@@ -118,13 +118,14 @@ class Options:
 
 @contextmanager
 def scratch(options, key):
+    # Match resolved child paths even when Windows TEMP uses an 8.3 alias.
     base = options.out / CASES[key]
     if options.keep:
         base.mkdir(exist_ok=True, parents=True)
-        yield Path(tempfile.mkdtemp(dir=base, prefix="work-"))
+        yield Path(tempfile.mkdtemp(dir=base, prefix="work-")).resolve()
     else:
         with tempfile.TemporaryDirectory(prefix=f"signoff-{key}-") as folder:
-            yield Path(folder)
+            yield Path(folder).resolve()
 
 
 def copy_base(case, dest, source="good"):
