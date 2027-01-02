@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "eprj3-signoff"
-version = "0.0.1"
+version = "1.0.0"
 description = "嘉立创EDA专业版 .eprj3 工程的超越 DRC 签核与手焊交付工具"
 readme = "README.md"
 requires-python = ">=3.10"

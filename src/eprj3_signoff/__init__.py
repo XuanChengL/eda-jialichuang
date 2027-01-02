@@ -1,6 +1,6 @@
 """eprj3-signoff：嘉立创EDA专业版 .eprj3 工程签核工具。"""
 
-__version__ = "0.0.1"
+__version__ = "1.0.0"
 
 
 class RequestError(Exception):
