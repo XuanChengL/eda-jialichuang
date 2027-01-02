@@ -3,7 +3,19 @@ import json
 import unittest
 from pathlib import Path
 
-from eprj3_signoff.mcp_server import call, estimate
+from eprj3_signoff.mcp_server import call, estimate, triage
+
+
+class TriageTests(unittest.TestCase):
+    def test_blocking_issues_lead_and_keep_report_numbers(self):
+        warn = [dict(rule_id="MISSING_CCODE", severity="WARN") for _ in range(6)]
+        err = dict(rule_id="IPC2221_NECK_BOTTLENECK", severity="ERROR")
+        gate = dict(rule_id="INTERLOCK_BYPASSED", severity="WARN", evidence=dict(blocks_current_pass=True))
+        ordered = triage(warn + [err] + warn[:2] + [gate])
+        self.assertEqual([n for n, _ in ordered[:2]], [7, 10])
+        self.assertIs(ordered[0][1], err)
+        self.assertEqual([n for n, _ in ordered[2:]], [1, 2, 3, 4, 5, 6, 8, 9])
+        self.assertEqual(triage([]), [])
 
 
 class CompatToolTests(unittest.TestCase):

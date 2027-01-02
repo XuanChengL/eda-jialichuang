@@ -223,6 +223,15 @@ def short_row(row):
     return brief(item)
 
 
+def triage(issues):
+    """Blocking issues first, then the rest; stable within each group.
+
+    Returns (report_number, issue) pairs so the I<n> ids still point at the
+    issue's position in the full CLI report.
+    """
+    return sorted(enumerate(issues, 1), key=lambda p: (not blocking(p[1]), p[0]))
+
+
 def execute(root, name, args):
     if name == "explain_rule":
         return explain(**args)
@@ -253,7 +262,9 @@ def execute(root, name, args):
                               verify="check_board(after patch)"))
         return dict(out, items=items, truncated=plan["summary"]["truncated"])
     issues = []
-    for n, i in enumerate(result["issues"][:args.get("max_issues", 5)], 1):
+    # Show blocking faults before bulk warnings (e.g. missing C codes) so an
+    # agent sees the location of every ERROR in the first call.
+    for n, i in triage(result["issues"])[:args.get("max_issues", 5)]:
         row = project_issue(i, n)
         a = action(row, i.get("evidence", {}))
         issues.append(dict(short_row(row), key=brief(row["key_numbers"]),

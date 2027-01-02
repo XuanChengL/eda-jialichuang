@@ -283,7 +283,7 @@ eprj3-signoff mcp --root .
 - `deliver` 可加 `--rules rules.json --gerber production.zip --title "签核复核" --mcu U1`。自动选择非 DNP 的多引脚 IC，也可显式指定位号。头文件只表示封装物理引脚，未推断 GPIO 功能。无候选时生成空壳并记 NO_MCU。引脚网络冲突时跳过该脚并标记覆盖缺口。
 - 双击 `signoff_report.html` 查看总览、压降/电位/电流密度/温升、制造叠图、双面手焊定位和上电阶段。大板铜轮廓使用浏览器内置 DecompressionStream 解压，不支持时显示包围框并提示。焊接进度保存在本机浏览器，存储不可用时只保留本次进度。另有 `power_up_sop.md`、`board_pins.h`、`report.json`、`physics.json` 和 `manifest.json`。完整报告保留全部问题，清单记录其余五件的 SHA-256，命令 JSON 包含六件哈希。需要复现哈希时设置相同的 SOURCE_DATE_EPOCH 秒数以固定时间并省去运行耗时值。
 - 退出 1 或要求覆盖时退出 4 仍生成诊断包，禁止据此放行。退出 2/3 时没有新交付。先核实 S0，缺失规格须人工确认，动态项须实板复测。
-- 在 MCP 客户端选择 stdio，命令填 `eprj3-signoff`，参数为 `["mcp","--root","<工程和输出的共同父目录>"]`。默认换行 JSON，兼容 Content-Length。所有路径限制在根目录内。按 [Agent Skill](skills/eprj3-signoff/SKILL.md) 依次使用 inspect_project、check_board、generate_fix_plan、explain_rule，人工修改并复检后用 deliver_bundle 生成交付。除 inspect_project 和 explain_rule 外需提供规则文件。工具文本的保守估算上限为 1100，遇到 truncated 请查完整报告。可通过 `python evals/compat/runner.py --self-test` 做离线 MCP 闭环自检（不计入厂商成绩）；正式多厂商实测仍待接通外部模型接口。
+- 在 MCP 客户端选择 stdio，命令填 `eprj3-signoff`，参数为 `["mcp","--root","<工程和输出的共同父目录>"]`。默认换行 JSON，兼容 Content-Length。所有路径限制在根目录内。按 [Agent Skill](skills/eprj3-signoff/SKILL.md) 依次使用 inspect_project、check_board、generate_fix_plan、explain_rule，人工修改并复检后用 deliver_bundle 生成交付。除 inspect_project 和 explain_rule 外需提供规则文件。工具文本的保守估算上限为 1100，`check_board` 明细按阻断项优先排列，遇到 truncated 请查完整报告。可通过 `python evals/compat/runner.py --self-test` 做离线 MCP 闭环自检（不计入厂商成绩）；正式多厂商实测仍待接通外部模型接口。
 
 ## 规则清单与多厂商实测
 
